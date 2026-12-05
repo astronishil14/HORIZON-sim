@@ -1,0 +1,4457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>HORIZON v4 — Kerr Spacetime, Traversable Wormhole &amp; EHT Shadow Simulator</title>
+  <style>
+    /* =========================================================================
+       1. DESIGN TOKENS & MODE-ADAPTIVE OBSERVATORY PALETTE (ZERO EXTERNAL CDNS)
+       ========================================================================= */
+    :root {
+      --bg-void: #05070d;
+      --glass-bg: rgba(9, 12, 20, 0.62);
+      --glass-bg-strong: rgba(7, 10, 18, 0.88);
+      --glass-inset: rgba(4, 6, 12, 0.66);
+      --glass-border: rgba(255, 255, 255, 0.09);
+      --glass-border-strong: rgba(255, 255, 255, 0.22);
+      --glass-blur: blur(14px);
+
+      --text-primary: #eef2f7;
+      --text-secondary: #9ca3af;
+      --text-muted: #6b7280;
+
+      /* Adaptive UI Accent (updated dynamically via body data attributes) */
+      --accent: #f59e0b;
+      --accent-soft: rgba(245, 158, 11, 0.18);
+      --accent-border: rgba(245, 158, 11, 0.52);
+
+      --amber: #f59e0b;
+      --cyan: #38bdf8;
+      --violet: #a855f7;
+      --emerald: #10b981;
+      --crimson: #f43f5e;
+
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --radius-pill: 999px;
+
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      --font-mono: "JetBrains Mono", "Fira Code", "SF Mono", Consolas, Menlo, monospace;
+      --font-serif: Georgia, Cambria, "Times New Roman", serif;
+
+      --shadow-float: 0 14px 40px rgba(0, 0, 0, 0.65);
+      --ease: 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    body[data-viz="0"], body[data-viz="1"] {
+      --accent: #f59e0b;
+      --accent-soft: rgba(245, 158, 11, 0.18);
+      --accent-border: rgba(245, 158, 11, 0.52);
+    }
+    body[data-viz="2"], body[data-mode="2d"] {
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.18);
+      --accent-border: rgba(56, 189, 248, 0.52);
+    }
+    body[data-viz="3"] {
+      --accent: #a855f7;
+      --accent-soft: rgba(168, 85, 247, 0.20);
+      --accent-border: rgba(168, 85, 247, 0.54);
+    }
+    body[data-metric="wormhole"] {
+      --accent: #10b981;
+      --accent-soft: rgba(16, 185, 129, 0.20);
+      --accent-border: rgba(16, 185, 129, 0.54);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-void);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      line-height: 1.42;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+      touch-action: none;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .mono, .metric-val, .control-val {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .glass {
+      background: var(--glass-bg);
+      backdrop-filter: var(--glass-blur);
+      -webkit-backdrop-filter: var(--glass-blur);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--shadow-float);
+    }
+
+    button {
+      font-family: var(--font-sans);
+      color: var(--text-primary);
+      cursor: pointer;
+    }
+
+    /* =========================================================================
+       2. FULL-BLEED 100VW x 100VH STAGE & CORNER RETICLES
+       ========================================================================= */
+    .stage {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      background: var(--bg-void);
+      z-index: 1;
+    }
+
+    .sim-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      background: var(--bg-void);
+    }
+
+    #canvas3d { cursor: grab; }
+    #canvas3d:active { cursor: grabbing; }
+    #canvas2d { cursor: crosshair; }
+
+    /* Ultra-faint observatory corner framing brackets */
+    .reticle {
+      position: fixed;
+      width: 16px;
+      height: 16px;
+      pointer-events: none;
+      z-index: 3;
+      border-color: rgba(255, 255, 255, 0.14);
+      border-style: solid;
+      border-width: 0;
+      transition: opacity var(--ease);
+    }
+    .r-tl { top: 10px; left: 10px; border-top-width: 1px; border-left-width: 1px; border-top-left-radius: 3px; }
+    .r-tr { top: 10px; right: 10px; border-top-width: 1px; border-right-width: 1px; border-top-right-radius: 3px; }
+    .r-bl { bottom: 10px; left: 10px; border-bottom-width: 1px; border-left-width: 1px; border-bottom-left-radius: 3px; }
+    .r-br { bottom: 10px; right: 10px; border-bottom-width: 1px; border-right-width: 1px; border-bottom-right-radius: 3px; }
+
+    /* =========================================================================
+       3. TOP FLOATING BAR (BRAND, SWITCHER, PRESETS, TELEMETRY, QUALITY)
+       ========================================================================= */
+    .top-bar {
+      position: fixed;
+      top: 12px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      z-index: 30;
+      pointer-events: none;
+      transition: opacity var(--ease), transform var(--ease);
+    }
+
+    .top-pill {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 8px;
+      border-radius: var(--radius-pill);
+      max-width: 100%;
+    }
+
+    .brand-dot {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      background: radial-gradient(circle at 46% 50%, #000 32%, var(--accent) 52%, transparent 78%);
+      border: 1px solid var(--accent-border);
+      box-shadow: 0 0 12px var(--accent-soft);
+    }
+
+    .brand-name {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: #fff;
+      white-space: nowrap;
+      padding-right: 2px;
+    }
+    .brand-name span { color: var(--accent); }
+
+    .divider {
+      width: 1px;
+      height: 18px;
+      background: rgba(255, 255, 255, 0.11);
+      flex-shrink: 0;
+    }
+
+    .seg-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      background: var(--glass-inset);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: var(--radius-pill);
+      padding: 2px;
+    }
+
+    .pill-btn {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 11.2px;
+      font-weight: 560;
+      padding: 5px 10px;
+      border-radius: var(--radius-pill);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.16s ease;
+      white-space: nowrap;
+    }
+    .pill-btn:hover { color: #fff; background: rgba(255, 255, 255, 0.06); }
+    .pill-btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: #fff;
+    }
+
+    .glass-select {
+      background: var(--glass-inset);
+      color: var(--text-primary);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      border-radius: var(--radius-pill);
+      padding: 5px 10px;
+      font-family: var(--font-sans);
+      font-size: 11.2px;
+      font-weight: 550;
+      outline: none;
+      cursor: pointer;
+    }
+    .glass-select:hover { border-color: var(--glass-border-strong); }
+    .glass-select option { background: #0a0d16; color: #eef2f7; }
+
+    /* Compact Inline Top-Bar Telemetry Readout (Desktop) */
+    .top-telemetry {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 0 6px;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 10.4px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+    .top-telemetry b { color: var(--text-primary); font-weight: 600; }
+
+    .fps-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 10.4px;
+      color: var(--emerald);
+      padding: 0 4px;
+      white-space: nowrap;
+    }
+    .fps-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 7px var(--emerald);
+    }
+
+    /* =========================================================================
+       4. FLOATING RIGHT COLLAPSIBLE CONTROLS PANEL
+       ========================================================================= */
+    .control-panel {
+      position: fixed;
+      top: 64px;
+      right: 14px;
+      bottom: 78px;
+      width: 320px;
+      border-radius: var(--radius-lg);
+      z-index: 25;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: transform var(--ease), opacity var(--ease);
+    }
+
+    .control-panel.collapsed {
+      transform: translateX(calc(100% + 28px));
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .panel-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+    }
+
+    .card {
+      background: rgba(6, 9, 16, 0.50);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: var(--radius-md);
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 9.8px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+    }
+
+    .badge {
+      font-family: var(--font-mono);
+      font-size: 9.2px;
+      color: var(--accent);
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      padding: 1px 6px;
+      border-radius: var(--radius-pill);
+      text-transform: none;
+      letter-spacing: 0;
+    }
+
+    .seg-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      background: var(--glass-inset);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: var(--radius-sm);
+      padding: 3px;
+    }
+
+    .seg-btn {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 11px;
+      font-weight: 560;
+      padding: 6px 5px;
+      border-radius: 6px;
+      transition: all 0.16s ease;
+    }
+    .seg-btn:hover { color: #fff; background: rgba(255, 255, 255, 0.05); }
+    .seg-btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: #fff;
+    }
+
+    /* Calibrated Precision Sliders */
+    .control-row {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .control-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11.2px;
+      color: var(--text-secondary);
+    }
+    .control-val {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--accent);
+    }
+
+    .slider-ticks {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 8.8px;
+      color: var(--text-muted);
+      margin-top: -2px;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 3px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.15);
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 2px solid #05070d;
+      box-shadow: 0 0 8px var(--accent-soft);
+      cursor: pointer;
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 2px solid #05070d;
+      cursor: pointer;
+    }
+
+    /* Toggle Switches */
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+      padding: 1px 0;
+    }
+    .toggle-text { display: flex; flex-direction: column; }
+    .toggle-title { font-size: 11.4px; font-weight: 540; color: var(--text-primary); }
+    .toggle-sub { font-size: 9.8px; color: var(--text-muted); }
+
+    .switch { position: relative; width: 34px; height: 19px; flex-shrink: 0; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .switch-track {
+      position: absolute;
+      inset: 0;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      border-radius: var(--radius-pill);
+      transition: 0.18s ease;
+    }
+    .switch-track::before {
+      content: "";
+      position: absolute;
+      width: 13px;
+      height: 13px;
+      left: 2px;
+      top: 2px;
+      border-radius: 50%;
+      background: #cbd5e1;
+      transition: 0.18s ease;
+    }
+    .switch input:checked + .switch-track {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+    }
+    .switch input:checked + .switch-track::before {
+      transform: translateX(15px);
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+    }
+
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+
+    .action-btn {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      border-radius: var(--radius-sm);
+      padding: 7px 8px;
+      font-size: 10.8px;
+      font-weight: 560;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      transition: all 0.16s ease;
+      white-space: nowrap;
+    }
+    .action-btn:hover { background: rgba(255, 255, 255, 0.12); border-color: var(--glass-border-strong); }
+    .action-btn.accent { background: var(--accent-soft); border-color: var(--accent-border); color: #fff; }
+
+    /* Telemetry Grid inside Control Panel */
+    .tel-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 10px; }
+    .metric { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+    .metric-lbl { font-size: 9.5px; color: var(--text-muted); }
+    .metric-val {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .c-amber { color: var(--amber); }
+    .c-cyan { color: var(--cyan); }
+    .c-emerald { color: var(--emerald); }
+    .c-crimson { color: #fda4af; }
+    .c-violet { color: #d8b4fe; }
+
+    /* =========================================================================
+       5. CONTEXTUAL FLOATING LEGENDS & 2D PROBE (BOTTOM-LEFT)
+       ========================================================================= */
+    .legend-stack {
+      position: fixed;
+      left: 14px;
+      bottom: 18px;
+      width: 284px;
+      max-width: calc(100vw - 28px);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 22;
+      pointer-events: none;
+      transition: opacity var(--ease), transform var(--ease);
+    }
+
+    .legend-card {
+      pointer-events: auto;
+      border-radius: var(--radius-md);
+      padding: 9px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .colorbar {
+      height: 8px;
+      border-radius: 99px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    .cb-eht { background: linear-gradient(90deg, #000 0%, #450a00 22%, #b42800 46%, #f5720a 70%, #ffc436 88%, #fff8dc 100%); }
+    .cb-redshift { background: linear-gradient(90deg, #520014 0%, #dc2626 24%, #f97316 42%, #ffffff 56%, #38bdf8 78%, #1d4ed8 100%); }
+    .cb-ticks {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 9px;
+      color: var(--text-secondary);
+    }
+
+    .ring-list { display: flex; flex-direction: column; gap: 4px; font-size: 10.5px; color: var(--text-secondary); }
+    .ring-row { display: flex; align-items: center; gap: 7px; }
+    .swatch { width: 12px; height: 4px; border-radius: 99px; flex-shrink: 0; }
+    .swatch.dashed { height: 0; border-top: 2px dashed; background: transparent !important; }
+
+    .probe-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+
+    /* =========================================================================
+       6. CENTERED FLOATING BOTTOM COMMAND PILL & ZEN STRIP
+       ========================================================================= */
+    .command-pill {
+      position: fixed;
+      left: 50%;
+      bottom: 16px;
+      transform: translateX(-50%);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px 7px;
+      border-radius: var(--radius-pill);
+      z-index: 30;
+      transition: opacity var(--ease), transform var(--ease);
+    }
+
+    .cmd-btn {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-primary);
+      font-size: 11.3px;
+      font-weight: 560;
+      padding: 7px 10px;
+      border-radius: var(--radius-pill);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.16s ease;
+      white-space: nowrap;
+    }
+    .cmd-btn:hover { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.14); }
+    .cmd-btn.active { background: var(--accent-soft); border-color: var(--accent-border); color: #fff; }
+    .cmd-btn.plunge { background: rgba(244, 63, 94, 0.16); border-color: rgba(244, 63, 94, 0.40); color: #fecdd3; }
+    .cmd-btn.plunge:hover { background: rgba(244, 63, 94, 0.28); }
+    .cmd-btn.plunge.active { background: rgba(244, 63, 94, 0.40); border-color: #fb7185; color: #fff; }
+    .cmd-btn.traverse { background: rgba(16, 185, 129, 0.18); border-color: rgba(16, 185, 129, 0.44); color: #a7f3d0; }
+    .cmd-btn.traverse:hover { background: rgba(16, 185, 129, 0.28); }
+    .cmd-btn.traverse.active { background: rgba(16, 185, 129, 0.36); border-color: #34d399; color: #fff; }
+
+    .kbd {
+      font-family: var(--font-mono);
+      font-size: 9px;
+      color: var(--text-secondary);
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 1px 4px;
+      border-radius: 4px;
+    }
+
+    /* Tiny Zen Strip (Bottom-Left) */
+    .zen-strip {
+      position: fixed;
+      left: 14px;
+      bottom: 18px;
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 7px 13px;
+      border-radius: var(--radius-pill);
+      z-index: 35;
+      opacity: 0;
+      transform: translateY(14px);
+      pointer-events: none;
+      cursor: pointer;
+      font-size: 11px;
+      transition: opacity var(--ease), transform var(--ease);
+    }
+    .zen-sep { width: 1px; height: 12px; background: rgba(255, 255, 255, 0.16); }
+    .zen-hint { color: var(--text-secondary); font-size: 10px; }
+
+    /* Zen Mode Fade Transitions */
+    body.zen-mode .top-bar { opacity: 0; transform: translateY(-16px); pointer-events: none; }
+    body.zen-mode .top-pill { pointer-events: none; }
+    body.zen-mode .control-panel { opacity: 0; transform: translateX(calc(100% + 28px)); pointer-events: none; }
+    body.zen-mode .legend-stack { opacity: 0; transform: translateY(16px); pointer-events: none; }
+    body.zen-mode .command-pill { opacity: 0; transform: translate(-50%, 18px); pointer-events: none; }
+    body.zen-mode .plots-panel { opacity: 0; transform: translateY(18px); pointer-events: none; }
+    body.zen-mode .tour-bar { opacity: 0; transform: translate(-50%, 18px); pointer-events: none; }
+    body.zen-mode .reticle { opacity: 0.35; }
+    body.zen-mode .zen-strip { opacity: 1; transform: translateY(0); pointer-events: auto; }
+
+    /* =========================================================================
+       7. V4 EVALUATOR PANELS (PLOTS, STORY TOUR, FREEFALL HUD, EQUATIONS MODAL)
+       ========================================================================= */
+    .plots-panel {
+      position: fixed;
+      left: 14px;
+      top: 64px;
+      width: 382px;
+      max-width: calc(100vw - 28px);
+      border-radius: var(--radius-lg);
+      z-index: 28;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: opacity var(--ease), transform var(--ease);
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 13px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(6, 9, 16, 0.58);
+    }
+    .panel-header h3 {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .close-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-secondary);
+      font-size: 15px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .close-btn:hover { color: #fff; border-color: var(--glass-border-strong); }
+
+    .plots-body { padding: 11px 12px; display: flex; flex-direction: column; gap: 9px; }
+
+    .plot-box {
+      width: 100%;
+      height: 184px;
+      background: rgba(3, 5, 10, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+    }
+    #canvas-plot { width: 100%; height: 100%; display: block; }
+
+    .plot-readout {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 10px;
+      color: var(--text-secondary);
+      background: rgba(4, 7, 13, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-left: 2px solid var(--accent);
+      border-radius: 6px;
+      padding: 6px 8px;
+      line-height: 1.42;
+    }
+
+    .plot-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .plot-legend { display: flex; flex-wrap: wrap; gap: 5px 9px; font-size: 9.8px; color: var(--text-secondary); }
+    .plot-legend span { display: inline-flex; align-items: center; gap: 4px; }
+
+    /* 5-Step Guided Story Tour Bar */
+    .tour-bar {
+      position: fixed;
+      left: 50%;
+      bottom: 70px;
+      transform: translateX(-50%);
+      width: min(630px, calc(100vw - 28px));
+      border-radius: var(--radius-lg);
+      padding: 11px 14px;
+      border-color: var(--accent-border);
+      z-index: 29;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      transition: opacity var(--ease), transform var(--ease);
+    }
+
+    .tour-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .tour-title { font-size: 12.2px; font-weight: 660; color: #fff; display: inline-flex; align-items: center; gap: 8px; }
+    .tour-caption { font-size: 11.4px; color: var(--text-secondary); line-height: 1.44; }
+    .tour-controls { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 2px; }
+    .tour-dots { display: inline-flex; gap: 4px; }
+    .tour-dot {
+      width: 24px;
+      height: 22px;
+      border-radius: var(--radius-pill);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 650;
+    }
+    .tour-dot.active { background: var(--accent-soft); border-color: var(--accent-border); color: #fff; }
+    .tour-nav { display: inline-flex; gap: 6px; }
+
+    /* Floating Freefall / Throat Traversal Telemetry HUD */
+    .plunge-hud {
+      position: fixed;
+      left: 50%;
+      bottom: 70px;
+      transform: translateX(-50%);
+      width: min(560px, calc(100vw - 28px));
+      border-radius: var(--radius-lg);
+      padding: 11px 14px;
+      border-color: rgba(244, 63, 94, 0.48);
+      z-index: 29;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    body[data-metric="wormhole"] .plunge-hud { border-color: rgba(16, 185, 129, 0.52); }
+    .plunge-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+    body[data-metric="wormhole"] .plunge-grid { grid-template-columns: repeat(4, 1fr); }
+
+    /* Centered Equations & Numerical Methods Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 3, 7, 0.74);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      z-index: 60;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-card {
+      width: min(810px, 100%);
+      max-height: min(86vh, 770px);
+      background: rgba(10, 13, 21, 0.92);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: var(--radius-lg);
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.85);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 13px 16px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .modal-head h2 { font-size: 14px; font-weight: 680; color: var(--amber); }
+
+    .modal-body-grid {
+      padding: 15px 16px;
+      overflow-y: auto;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 11px;
+    }
+
+    .modal-body-stack {
+      padding: 15px 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+
+    .eq-card {
+      background: rgba(5, 8, 15, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: var(--radius-md);
+      padding: 11px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .eq-title { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: var(--cyan); }
+    .eq-card.wh .eq-title { color: var(--emerald); }
+    .eq-formula {
+      font-family: var(--font-serif);
+      font-size: 13.5px;
+      color: #fff;
+      background: rgba(3, 5, 10, 0.82);
+      border-left: 2px solid var(--accent);
+      border-radius: 6px;
+      padding: 6px 9px;
+      overflow-x: auto;
+      white-space: nowrap;
+    }
+    .eq-note { font-size: 11.2px; color: var(--text-secondary); line-height: 1.45; }
+
+    .method-list { list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 11.4px; color: var(--text-secondary); line-height: 1.46; }
+    .method-list li { padding-left: 12px; position: relative; }
+    .method-list li::before { content: "▸"; position: absolute; left: 0; color: var(--accent); }
+    .method-list strong { color: #f3f4f6; }
+
+    .bench-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .bench-stat {
+      background: rgba(3, 5, 10, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: var(--radius-sm);
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    /* Non-blocking Toast & WebGL Fallback */
+    .toast {
+      position: fixed;
+      top: 64px;
+      left: 50%;
+      transform: translate(-50%, -10px);
+      padding: 7px 14px;
+      border-radius: var(--radius-pill);
+      background: rgba(10, 16, 26, 0.92);
+      border: 1px solid var(--accent-border);
+      color: #fff;
+      font-size: 11.5px;
+      font-weight: 560;
+      z-index: 80;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+    .fallback-overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(5, 7, 13, 0.94);
+      z-index: 45;
+    }
+    .fallback-box { max-width: 420px; border-radius: var(--radius-lg); padding: 22px; text-align: center; display: flex; flex-direction: column; gap: 12px; }
+
+    /* =========================================================================
+       8. RESPONSIVE TABLET & MOBILE PORTRAIT ADAPTATIONS
+       ========================================================================= */
+    @media (max-width: 1120px) {
+      .top-telemetry { display: none; }
+    }
+
+    @media (max-width: 768px) {
+      .top-bar { top: 8px; left: 8px; right: 8px; flex-wrap: wrap; gap: 6px; }
+      .top-pill { padding: 4px 6px; gap: 5px; }
+      .brand-name { font-size: 10px; }
+      .fps-chip { display: none; }
+      .control-panel {
+        top: auto;
+        left: 8px;
+        right: 8px;
+        bottom: 62px;
+        width: auto;
+        max-height: 56vh;
+      }
+      .control-panel.collapsed { transform: translateY(calc(100% + 28px)); }
+      .plots-panel {
+        top: auto;
+        left: 8px;
+        right: 8px;
+        bottom: 62px;
+        width: auto;
+        max-height: 58vh;
+      }
+      .plot-box { height: 150px; }
+      .tour-bar, .plunge-hud { left: 8px; right: 8px; bottom: 62px; transform: none; width: auto; }
+      .legend-stack { display: none; }
+      .command-pill { bottom: 8px; max-width: calc(100vw - 14px); overflow-x: auto; scrollbar-width: none; }
+      .command-pill::-webkit-scrollbar { display: none; }
+      .cmd-btn { padding: 7px 9px; font-size: 10.8px; }
+      .kbd { display: none; }
+      .zen-strip { left: 8px; bottom: 10px; max-width: calc(100vw - 16px); overflow-x: auto; }
+      .modal-body-grid, .bench-grid { grid-template-columns: 1fr; }
+      .plunge-grid, body[data-metric="wormhole"] .plunge-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+</head>
+<body data-mode="3d" data-viz="0" data-metric="kerr">
+
+  <!-- =========================================================================
+       FULL-BLEED SIMULATION STAGE & CORNER OBSERVATORY RETICLES
+       ========================================================================= -->
+  <div class="stage">
+    <canvas id="canvas3d" class="sim-canvas" aria-label="3D WebGL Relativistic Spacetime Ray-Marcher with HDR Bloom"></canvas>
+    <canvas id="canvas2d" class="sim-canvas hidden" aria-label="2D Exact RK4 Geodesic Tracer"></canvas>
+  </div>
+  <div class="reticle r-tl" aria-hidden="true"></div>
+  <div class="reticle r-tr" aria-hidden="true"></div>
+  <div class="reticle r-bl" aria-hidden="true"></div>
+  <div class="reticle r-br" aria-hidden="true"></div>
+
+  <!-- Graceful WebGL Fallback -->
+  <div id="webgl-fallback" class="fallback-overlay hidden">
+    <div class="fallback-box glass">
+      <h3 style="color: var(--amber);">WebGL Unavailable</h3>
+      <p id="webgl-fallback-msg" style="color: var(--text-secondary);">Hardware WebGL could not initialize on this device. Switch to the 2D Exact RK4 tab to explore Schwarzschild and Morris–Thorne null geodesics.</p>
+      <button id="btn-fallback-2d" class="action-btn accent" type="button">Switch to 2D Exact RK4</button>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       FLOATING TOP BAR (BRAND, SWITCHER, PRESETS, LIVE TELEMETRY, QUALITY)
+       ========================================================================= -->
+  <header class="top-bar">
+    <div class="top-pill glass">
+      <div class="brand-dot" aria-hidden="true"></div>
+      <span class="brand-name">HORIZON <span>v4</span></span>
+      <span class="divider"></span>
+      <div class="seg-pill" role="tablist" aria-label="Simulation View">
+        <button id="tab-3d" class="pill-btn active" role="tab" aria-selected="true" type="button">3D Ray-Tracer</button>
+        <button id="tab-2d" class="pill-btn" role="tab" aria-selected="false" type="button">2D Exact RK4</button>
+      </div>
+      <select id="select-preset" class="glass-select" aria-label="Astrophysical Preset">
+        <option value="m87" selected>M87*</option>
+        <option value="sgra">Sgr A*</option>
+        <option value="schwarzschild">Schwarzschild</option>
+        <option value="extremal">Extremal Kerr</option>
+        <option value="ellis">Ellis Wormhole</option>
+      </select>
+    </div>
+
+    <div class="top-pill glass">
+      <div id="top-telemetry" class="top-telemetry" aria-label="Live Spacetime Telemetry">
+        <span><b id="top-metric" class="c-amber">Kerr</b></span>
+        <span id="top-param">a* <b>0.900</b></span>
+        <span id="top-rplus">r₊ <b>0.718</b></span>
+        <span id="top-rph">r_ph <b>0.779</b></span>
+        <span id="top-isco">ISCO <b>1.160</b></span>
+      </div>
+      <span class="fps-chip" title="Live Render Framerate"><span class="fps-dot"></span><span id="fps-text">60 FPS</span></span>
+      <span class="divider"></span>
+      <select id="select-quality" class="glass-select" aria-label="Shader Quality">
+        <option value="perf">Perf</option>
+        <option value="balanced" selected>Balanced</option>
+        <option value="high">High</option>
+      </select>
+      <button id="btn-controls" class="pill-btn active" type="button">Controls</button>
+    </div>
+  </header>
+
+  <!-- =========================================================================
+       FLOATING RIGHT COLLAPSIBLE CONTROLS DRAWER
+       ========================================================================= -->
+  <aside id="control-panel" class="control-panel glass" aria-label="Simulation Controls">
+    <div class="panel-scroll">
+
+      <!-- Spacetime Metric Swapper -->
+      <section class="card">
+        <div class="card-head">
+          <span>Spacetime Metric</span>
+          <span id="badge-metric" class="badge">Kerr</span>
+        </div>
+        <div class="seg-grid">
+          <button id="btn-metric-kerr" class="seg-btn active" type="button">Kerr Black Hole</button>
+          <button id="btn-metric-wh" class="seg-btn" type="button">Morris–Thorne</button>
+        </div>
+      </section>
+
+      <!-- Kerr Parameters -->
+      <section id="sec-kerr-params" class="card">
+        <div class="card-head">
+          <span>Kerr Parameters</span>
+          <span id="badge-regime" class="badge">Spinning</span>
+        </div>
+
+        <div class="control-row">
+          <div class="control-label">
+            <span>Spin Parameter a*</span>
+            <span id="val-spin" class="control-val">0.900</span>
+          </div>
+          <input id="slider-spin" type="range" min="0.000" max="0.998" step="0.002" value="0.900" />
+          <div class="slider-ticks">
+            <span>0.000 (Schwarzschild)</span>
+            <span>0.998 (Thorne)</span>
+          </div>
+        </div>
+
+        <div id="kerr-3d-only" style="display:flex; flex-direction:column; gap:8px;">
+          <div class="seg-grid" role="group" aria-label="Shader Visualization Mode">
+            <button class="seg-btn active" data-viz="0" type="button">Cinematic HDR</button>
+            <button class="seg-btn" data-viz="1" type="button">EHT 1.3mm + Pol</button>
+            <button class="seg-btn" data-viz="2" type="button">Redshift g</button>
+            <button class="seg-btn" data-viz="3" type="button">Photon Rings</button>
+          </div>
+
+          <label class="toggle-row">
+            <div class="toggle-text">
+              <span class="toggle-title">Volumetric Disk</span>
+              <span class="toggle-sub">Flared 3D Gaussian + Planck Doppler</span>
+            </div>
+            <span class="switch"><input id="toggle-disk" type="checkbox" checked /><span class="switch-track"></span></span>
+          </label>
+
+          <label class="toggle-row">
+            <div class="toggle-text">
+              <span class="toggle-title">Polar Jets</span>
+              <span class="toggle-sub">Collimated Blandford–Znajek plasma</span>
+            </div>
+            <span class="switch"><input id="toggle-jets" type="checkbox" checked /><span class="switch-track"></span></span>
+          </label>
+
+          <label class="toggle-row">
+            <div class="toggle-text">
+              <span class="toggle-title">Star S2</span>
+              <span class="toggle-sub">Orbiting star &amp; live Einstein ring</span>
+            </div>
+            <span class="switch"><input id="toggle-star" type="checkbox" /><span class="switch-track"></span></span>
+          </label>
+
+          <label class="toggle-row">
+            <div class="toggle-text">
+              <span class="toggle-title">Celestial Grid</span>
+              <span class="toggle-sub">Lensed RA/Dec coordinate sphere</span>
+            </div>
+            <span class="switch"><input id="toggle-grid-kerr" type="checkbox" /><span class="switch-track"></span></span>
+          </label>
+        </div>
+      </section>
+
+      <!-- Wormhole Parameters -->
+      <section id="sec-wh-params" class="card hidden">
+        <div class="card-head">
+          <span>Morris–Thorne Throat</span>
+          <span class="badge">Dual Universe</span>
+        </div>
+
+        <div class="control-row">
+          <div class="control-label">
+            <span>Throat Radius b₀</span>
+            <span id="val-b0" class="control-val">1.00 rₛ</span>
+          </div>
+          <input id="slider-b0" type="range" min="0.50" max="2.20" step="0.05" value="1.00" />
+        </div>
+
+        <div class="control-row">
+          <div class="control-label">
+            <span>Throat Flaring</span>
+            <span id="val-flare" class="control-val">1.00×</span>
+          </div>
+          <input id="slider-flare" type="range" min="0.50" max="2.00" step="0.05" value="1.00" />
+        </div>
+
+        <div id="wh-3d-only" style="display:flex; flex-direction:column; gap:8px;">
+          <label class="toggle-row">
+            <div class="toggle-text">
+              <span class="toggle-title">Trans-Throat Streams</span>
+              <span class="toggle-sub">Swirling plasma bridging l = 0</span>
+            </div>
+            <span class="switch"><input id="toggle-streams" type="checkbox" checked /><span class="switch-track"></span></span>
+          </label>
+
+          <label class="toggle-row">
+            <div class="toggle-text">
+              <span class="toggle-title">Universe B Nebula</span>
+              <span class="toggle-sub">Layered 3D emerald/gold/violet shells</span>
+            </div>
+            <span class="switch"><input id="toggle-univb" type="checkbox" checked /><span class="switch-track"></span></span>
+          </label>
+
+          <label class="toggle-row">
+            <div class="toggle-text">
+              <span class="toggle-title">Celestial Grid</span>
+              <span class="toggle-sub">Dual-sheet RA/Dec lensing lines</span>
+            </div>
+            <span class="switch"><input id="toggle-grid-wh" type="checkbox" /><span class="switch-track"></span></span>
+          </label>
+        </div>
+      </section>
+
+      <!-- Visual / HDR Post-Processing Rendering Controls (3D Mode) -->
+      <section id="sec-hdr-render" class="card">
+        <div class="card-head">
+          <span>Visual / Rendering</span>
+          <span id="badge-hdr-fmt" class="badge">HDR16F</span>
+        </div>
+
+        <label class="toggle-row">
+          <div class="toggle-text">
+            <span class="toggle-title">HDR Optical Bloom</span>
+            <span class="toggle-sub">2-pass separable Gaussian light bleed</span>
+          </div>
+          <span class="switch"><input id="toggle-bloom" type="checkbox" checked /><span class="switch-track"></span></span>
+        </label>
+
+        <div class="control-row">
+          <div class="control-label">
+            <span>Bloom Intensity</span>
+            <span id="val-bloom" class="control-val">0.75</span>
+          </div>
+          <input id="slider-bloom" type="range" min="0.00" max="1.50" step="0.05" value="0.75" />
+        </div>
+
+        <div class="control-row">
+          <div class="control-label">
+            <span>Disk Exposure / Density</span>
+            <span id="val-exposure" class="control-val">1.15×</span>
+          </div>
+          <input id="slider-exposure" type="range" min="0.35" max="2.20" step="0.05" value="1.15" />
+        </div>
+      </section>
+
+      <!-- 2D RK4 Controls -->
+      <section id="sec-2d-params" class="card hidden">
+        <div class="card-head">
+          <span>2D Adaptive RK4 Tracer</span>
+          <span class="badge">Exact GR</span>
+        </div>
+
+        <div class="control-row">
+          <div class="control-label">
+            <span>Parallel Ray Count</span>
+            <span id="val-raycount" class="control-val">22 rays</span>
+          </div>
+          <input id="slider-raycount" type="range" min="8" max="36" step="2" value="22" />
+        </div>
+
+        <div class="control-row">
+          <div class="control-label">
+            <span>Probe Impact Parameter b</span>
+            <span id="val-impact" class="control-val">2.75 rₛ</span>
+          </div>
+          <input id="slider-impact" type="range" min="0.50" max="6.50" step="0.05" value="2.75" />
+        </div>
+
+        <label class="toggle-row">
+          <div class="toggle-text">
+            <span class="toggle-title">Interactive Ray Launcher</span>
+            <span class="toggle-sub">Click &amp; drag on canvas to fire photons</span>
+          </div>
+          <span class="switch"><input id="toggle-launcher" type="checkbox" /><span class="switch-track"></span></span>
+        </label>
+
+        <label class="toggle-row">
+          <div class="toggle-text">
+            <span class="toggle-title">Newtonian Dark Star</span>
+            <span class="toggle-sub">Overlay classical Soldner rₛ/b deflection</span>
+          </div>
+          <span class="switch"><input id="toggle-newtonian" type="checkbox" /><span class="switch-track"></span></span>
+        </label>
+
+        <div class="btn-row">
+          <button id="btn-2d-beam" class="action-btn accent" type="button">Parallel Beam</button>
+          <button id="btn-critical-orbit" class="action-btn" type="button">✦ Critical Orbit</button>
+        </div>
+        <button id="btn-clear-2d" class="action-btn" type="button">✕ Clear Rays</button>
+      </section>
+
+      <!-- Live Physics Telemetry Card -->
+      <section class="card">
+        <div class="card-head">
+          <span id="tel-title">M87*</span>
+          <span id="tel-mass" class="badge">6.50×10⁹ M☉</span>
+        </div>
+
+        <div id="tel-grid-kerr" class="tel-grid">
+          <div class="metric"><span class="metric-lbl">Horizon r₊ / rₛ</span><span id="tel-rplus" class="metric-val c-crimson">—</span></div>
+          <div class="metric"><span class="metric-lbl">Prograde r_ISCO / rₛ</span><span id="tel-isco" class="metric-val c-emerald">—</span></div>
+          <div class="metric"><span class="metric-lbl">Photon Sphere r_ph / rₛ</span><span id="tel-rph" class="metric-val c-amber">—</span></div>
+          <div class="metric"><span class="metric-lbl">Shadow b_crit / rₛ</span><span id="tel-bcrit" class="metric-val c-cyan">2.598 rₛ</span></div>
+        </div>
+
+        <div id="tel-grid-wh" class="tel-grid hidden">
+          <div class="metric"><span class="metric-lbl">Throat Radius b₀</span><span id="tel-wh-b0" class="metric-val c-emerald">1.00 rₛ</span></div>
+          <div class="metric"><span class="metric-lbl">Proper Coord l</span><span id="tel-wh-l" class="metric-val c-cyan">+8.50 rₛ</span></div>
+          <div class="metric"><span class="metric-lbl">Areal Radius r(l)</span><span id="tel-wh-r" class="metric-val">8.56 rₛ</span></div>
+          <div class="metric"><span class="metric-lbl">Active Sheet</span><span id="tel-wh-sheet" class="metric-val c-emerald">Universe A</span></div>
+        </div>
+      </section>
+
+    </div>
+  </aside>
+
+  <!-- =========================================================================
+       CONTEXTUAL FLOATING LEGENDS & 2D PROBE CARD (BOTTOM-LEFT)
+       ========================================================================= -->
+  <div class="legend-stack" aria-label="Diagnostic Legends">
+    <div id="legend-eht" class="legend-card glass hidden">
+      <div class="card-head"><span>EHT 1.3mm VLBI + EVPA Pol</span><span class="mono c-amber">T_b (10⁹ K)</span></div>
+      <div class="colorbar cb-eht"></div>
+      <div class="cb-ticks"><span>0</span><span>2</span><span>4</span><span>6</span><span>8</span><span>10+</span></div>
+    </div>
+
+    <div id="legend-redshift" class="legend-card glass hidden">
+      <div class="card-head"><span>Frequency Shift g = ν_obs / ν_emit</span><span class="mono c-cyan">g-factor</span></div>
+      <div class="colorbar cb-redshift"></div>
+      <div class="cb-ticks"><span>0.3 Red</span><span>0.7</span><span>1.0</span><span>1.3</span><span>1.7+ Blue</span></div>
+    </div>
+
+    <div id="legend-rings" class="legend-card glass hidden">
+      <div class="card-head"><span>Photon Ring Order</span><span class="mono c-violet">Half-Orbits</span></div>
+      <div class="ring-list">
+        <div class="ring-row"><span class="swatch" style="background:#38bdf8"></span><span><strong>n = 0</strong> Direct volumetric disk</span></div>
+        <div class="ring-row"><span class="swatch" style="background:#f59e0b"></span><span><strong>n = 1</strong> First lensed half-orbit ring</span></div>
+        <div class="ring-row"><span class="swatch" style="background:#a855f7"></span><span><strong>n ≥ 2</strong> Razor-thin photon sub-ring</span></div>
+      </div>
+    </div>
+
+    <div id="legend-probe-2d" class="legend-card glass hidden">
+      <div class="card-head"><span id="probe-title">2D RK4 Probe Ray</span><span id="probe-fate" class="badge">Deflected</span></div>
+      <div class="probe-grid">
+        <div class="metric"><span class="metric-lbl">Impact b</span><span id="probe-b" class="metric-val">2.75 rₛ</span></div>
+        <div class="metric"><span class="metric-lbl">Deflection Δφ</span><span id="probe-def" class="metric-val c-cyan">—</span></div>
+        <div class="metric"><span class="metric-lbl">Closest r_min</span><span id="probe-rmin" class="metric-val c-amber">—</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       CENTERED FLOATING BOTTOM COMMAND PILL
+       ========================================================================= -->
+  <nav class="command-pill glass" aria-label="Simulation Actions">
+    <button id="cmd-play" class="cmd-btn" type="button" title="Play / Pause (Space)">⏸ Pause</button>
+    <button id="cmd-plunge" class="cmd-btn plunge" type="button" title="Radial Freefall / Throat Traversal">☄ Plunge</button>
+    <button id="cmd-reset" class="cmd-btn" type="button" title="Reset Camera &amp; View">↺ Reset</button>
+    <button id="cmd-snapshot" class="cmd-btn" type="button" title="Download Crisp Bloomed PNG Snapshot">◉ Snapshot</button>
+    <button id="cmd-plots" class="cmd-btn" type="button" title="Quantitative Validation Plots (P)">Plots <span class="kbd">P</span></button>
+    <button id="cmd-tour" class="cmd-btn" type="button" title="5-Step Guided Story Tour (T)">Tour <span class="kbd">T</span></button>
+    <button id="cmd-equations" class="cmd-btn" type="button" title="Equations &amp; Numerical Methods (E)">∑ Eq <span class="kbd">E</span></button>
+    <button id="cmd-zen" class="cmd-btn" type="button" title="Zen / Presentation Mode (H)">Zen <span class="kbd">H</span></button>
+  </nav>
+
+  <!-- =========================================================================
+       MINIMAL ZEN / PRESENTATION MODE STRIP (BOTTOM-LEFT)
+       ========================================================================= -->
+  <div id="zen-strip" class="zen-strip glass" role="button" tabindex="0" title="Click or press H to restore HUD">
+    <span id="zen-preset" class="mono c-amber">M87*</span>
+    <span class="zen-sep"></span>
+    <span class="mono"><span id="zen-param-lbl">a*</span> <strong id="zen-param-val" class="c-cyan">0.900</strong></span>
+    <span class="zen-sep"></span>
+    <span class="mono">r₊/rₛ <strong id="zen-rplus">0.718</strong></span>
+    <span class="zen-sep"></span>
+    <span class="mono">r_ISCO/rₛ <strong id="zen-isco" class="c-emerald">1.160</strong></span>
+    <span class="zen-sep"></span>
+    <span class="zen-hint">Press H for HUD</span>
+  </div>
+
+  <!-- =========================================================================
+       QUANTITATIVE VALIDATION MINI-PLOT PANEL (STRICTLY HIDDEN ON LOAD)
+       ========================================================================= -->
+  <section id="plots-panel" class="plots-panel glass hidden" aria-label="Quantitative Validation Plots">
+    <div class="panel-header">
+      <h3>Validation Plots <span id="badge-plot" class="badge">GR RK4</span></h3>
+      <button id="btn-close-plots" class="close-btn" type="button" aria-label="Close Plots">&times;</button>
+    </div>
+    <div class="plots-body">
+      <div class="seg-grid">
+        <button id="tab-plot-deflect" class="seg-btn active" type="button">RK4 Deflection</button>
+        <button id="tab-plot-veff" class="seg-btn" type="button">Effective Potential</button>
+      </div>
+      <div class="plot-box">
+        <canvas id="canvas-plot"></canvas>
+      </div>
+      <div id="plot-readout" class="plot-readout">Computing 45-point RK4 validation sweep…</div>
+      <div class="plot-footer">
+        <div id="plot-legend" class="plot-legend"></div>
+        <button id="btn-export-csv" class="action-btn accent" type="button">⬇ Export RK4 CSV</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================================
+       5-STEP GUIDED STORY TOUR BAR (STRICTLY HIDDEN ON LOAD)
+       ========================================================================= -->
+  <section id="tour-bar" class="tour-bar glass hidden" aria-label="Guided Story Tour">
+    <div class="tour-top">
+      <div class="tour-title">
+        <span id="tour-step-badge" class="badge">1 / 5</span>
+        <span id="tour-heading">1783 — Dark Stars (Newton vs GR)</span>
+      </div>
+      <button id="btn-close-tour" class="close-btn" type="button" aria-label="Close Tour">&times;</button>
+    </div>
+    <p id="tour-caption" class="tour-caption"></p>
+    <div class="tour-controls">
+      <div class="tour-dots">
+        <button class="tour-dot active" data-step="0" type="button">1</button>
+        <button class="tour-dot" data-step="1" type="button">2</button>
+        <button class="tour-dot" data-step="2" type="button">3</button>
+        <button class="tour-dot" data-step="3" type="button">4</button>
+        <button class="tour-dot" data-step="4" type="button">5</button>
+      </div>
+      <div class="tour-nav">
+        <button id="btn-tour-prev" class="action-btn" type="button">← Prev</button>
+        <button id="btn-tour-next" class="action-btn accent" type="button">Next →</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================================
+       FLOATING FREEFALL / THROAT TRAVERSAL HUD (STRICTLY HIDDEN ON LOAD)
+       ========================================================================= -->
+  <section id="plunge-hud" class="plunge-hud glass hidden" aria-label="Plunge and Traversal Telemetry">
+    <div class="tour-top">
+      <span id="plunge-title" class="mono c-crimson" style="font-size:11px; font-weight:700;">RADIAL FREEFALL TELEMETRY</span>
+      <span id="plunge-status" class="badge">Approaching Photon Sphere</span>
+    </div>
+    <div class="plunge-grid">
+      <div class="metric"><span id="pl-lbl-1" class="metric-lbl">Radius r / rₛ</span><span id="pl-val-1" class="metric-val c-amber">8.00 rₛ</span></div>
+      <div class="metric"><span id="pl-lbl-2" class="metric-lbl">Coord Time t</span><span id="pl-val-2" class="metric-val c-cyan">0.00 r_g/c</span></div>
+      <div class="metric"><span id="pl-lbl-3" class="metric-lbl">Proper Time τ</span><span id="pl-val-3" class="metric-val">0.00 r_g/c</span></div>
+      <div class="metric"><span id="pl-lbl-4" class="metric-lbl">Speed β = v/c</span><span id="pl-val-4" class="metric-val c-crimson">0.354 c</span></div>
+      <div class="metric" id="pl-cell-5"><span id="pl-lbl-5" class="metric-lbl">Redshift 1/g</span><span id="pl-val-5" class="metric-val c-violet">1.07×</span></div>
+    </div>
+    <div class="tour-nav" style="justify-content:flex-end;">
+      <button id="btn-plunge-restart" class="action-btn accent hidden" type="button">↺ Restart</button>
+      <button id="btn-plunge-exit" class="action-btn" type="button">Return to Orbit</button>
+    </div>
+  </section>
+
+  <!-- =========================================================================
+       TWO-TAB EQUATIONS & NUMERICAL METHODS MODAL (STRICTLY HIDDEN ON LOAD)
+       ========================================================================= -->
+  <div id="equations-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="eq-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="eq-modal-title">∑ Equations &amp; Numerical Methods</h2>
+        <div class="seg-pill" role="tablist">
+          <button id="tab-eq-physics" class="pill-btn active" type="button">Physics Equations</button>
+          <button id="tab-eq-methods" class="pill-btn" type="button">Numerical Methods &amp; Approximations</button>
+        </div>
+        <button id="btn-close-eq" class="close-btn" type="button" aria-label="Close Modal">&times;</button>
+      </div>
+
+      <!-- Tab 1: Physics Equations -->
+      <div id="panel-eq-physics" class="modal-body-grid">
+        <div class="eq-card">
+          <div class="eq-title">1. Kerr Outer Horizon &amp; Photon Orbit</div>
+          <div class="eq-formula">r<sub>+</sub> = r<sub>g</sub>(1 + √(1 − a*²)) &nbsp;|&nbsp; r<sub>ph</sub> = 2r<sub>g</sub>[1 + cos(⅔ arccos(−a*))]</div>
+          <div class="eq-note">With r<sub>g</sub> = GM/c² = r<sub>s</sub>/2 and dimensionless spin a* = Jc/GM² ∈ [0, 0.998]. Prograde orbits shrink sharply with spin.</div>
+        </div>
+        <div class="eq-card">
+          <div class="eq-title">2. Bardeen–Press–Teukolsky Prograde ISCO</div>
+          <div class="eq-formula">r<sub>ISCO</sub> = r<sub>g</sub>(3 + Z₂ − √[(3 − Z₁)(3 + Z₁ + 2Z₂)])</div>
+          <div class="eq-note">Where Z₁ = 1 + (1−a*²)<sup>1/3</sup>[(1+a*)<sup>1/3</sup>+(1−a*)<sup>1/3</sup>] and Z₂ = √(3a*²+Z₁²). Pulls inner disk edge from 3 r<sub>s</sub> down to 0.62 r<sub>s</sub>.</div>
+        </div>
+        <div class="eq-card">
+          <div class="eq-title">3. Relativistic Doppler Beaming &amp; Planck Shift</div>
+          <div class="eq-formula">T<sub>obs</sub> = g · T(r) &nbsp;|&nbsp; I<sub>obs</sub> ∝ g³, &nbsp; g = √(Δ/(r²+a*²)) / [γ(1 − β cos α)]</div>
+          <div class="eq-note">Radial temperature T(r) ∝ r<sup>−3/4</sup> shifts into blue-white HDR radiance on the approaching side and dims into deep crimson on the receding side.</div>
+        </div>
+        <div class="eq-card">
+          <div class="eq-title">4. Exact Schwarzschild RK4 Null Geodesic</div>
+          <div class="eq-formula"><b>a</b> = −(3/2) r<sub>s</sub> h² <b>r</b> / |<b>r</b>|⁵ &nbsp;⇔&nbsp; u″ + u = (3/2) r<sub>s</sub> u²</div>
+          <div class="eq-note">Conserved angular momentum h = |<b>r</b> × <b>v</b>| yields unstable photon sphere at r<sub>ph</sub> = 1.5 r<sub>s</sub> and critical shadow b<sub>crit</sub> = 3√3 r<sub>g</sub> ≈ 2.598 r<sub>s</sub>.</div>
+        </div>
+        <div class="eq-card wh">
+          <div class="eq-title">5. Morris–Thorne / Ellis Wormhole Metric</div>
+          <div class="eq-formula">ds² = −c²dt² + dl² + r(l)² dΩ², &nbsp; r(l) = √(b₀² + αl²)</div>
+          <div class="eq-note">Horizonless spacetime bridge parameterized by proper radial distance l ∈ (−∞, +∞). Photons with b &lt; b₀ pass through l = 0 into Universe B.</div>
+        </div>
+        <div class="eq-card wh">
+          <div class="eq-title">6. Wormhole Proper Radial Geodesic</div>
+          <div class="eq-formula">d²l / dλ² = α L² l / (b₀² + αl²)² &nbsp;|&nbsp; V<sub>eff</sub>(l) = L² / r(l)²</div>
+          <div class="eq-note">Scattering matches the analytical Ellis weak-field deflection Δφ ≈ (π/4)(b₀/b)² at large b while generating bright caustics along b ≈ b₀.</div>
+        </div>
+      </div>
+
+      <!-- Tab 2: Numerical Methods & Approximations -->
+      <div id="panel-eq-methods" class="modal-body-stack hidden">
+        <div class="eq-card wh">
+          <div class="eq-title">Exact Analytical &amp; High-Order Numerical Physics</div>
+          <ul class="method-list">
+            <li><strong>2D Schwarzschild Null Geodesics (Adaptive RK4):</strong> Integrates exact coordinate acceleration <b>a</b> = −1.5 r<sub>s</sub> h² <b>r</b> / |<b>r</b>|⁵ with radius-adaptive stepping near r<sub>ph</sub> = 1.5 r<sub>s</sub>, recovering Einstein's weak-field 2r<sub>s</sub>/b and exact shadow capture b<sub>crit</sub> = 2.598 r<sub>s</sub>.</li>
+            <li><strong>Exact Kerr Radii &amp; Effective Potential:</strong> Computes outer horizon r<sub>+</sub>, prograde photon orbit r<sub>ph</sub>(a*), Bardeen–Press–Teukolsky r<sub>ISCO</sub>(a*), and Boyer–Lindquist equatorial null barrier V<sub>eff</sub>(r) = 1 / b<sub>+</sub>²(r).</li>
+            <li><strong>Morris–Thorne Proper Radial Integrator:</strong> Integrates proper distance l ∈ (−∞, +∞) seamlessly across the horizonless throat l = 0 in both 2D RK4 and 3D WebGL.</li>
+          </ul>
+        </div>
+        <div class="eq-card">
+          <div class="eq-title">Real-Time 60 FPS WebGL Ray-Marching &amp; 4-Stage HDR Optical Bloom Pipeline</div>
+          <ul class="method-list">
+            <li><strong>Pass 0 — Volumetric Relativistic Ray-Marching FBO:</strong> Semi-implicit symplectic stepping with gravitomagnetic Lense–Thirring frame-dragging (<b>v</b> × <b>B</b><sub>g</sub>), flared 3D Gaussian disk H(r), two-stage domain-warped Keplerian filaments, IGN blue-noise step jitter, and Planck blackbody Doppler shifting rendered into a linear HDR target (RGBA16F/Half-Float when supported, with automatic soft-HDR 8-bit encode/decode fallback).</li>
+            <li><strong>Pass 1 — Half-Resolution Soft-Knee Bright-Pass FBO:</strong> Isolates HDR radiance above threshold 0.85 (knee 0.45) with firefly clamping so the photon ring, Doppler crescent, polar jet cores, and wormhole caustic throat bloom cleanly without noisy star flicker.</li>
+            <li><strong>Pass 2 &amp; 3 — Separable 2-Pass 9-Tap Gaussian Ping-Pong Blur:</strong> Hardware bilinear-filtered horizontal and vertical Gaussian passes (two iterations in Balanced/High combining tight optical halo + wide light bleed; one lightweight pass in Perf mode).</li>
+            <li><strong>Pass 4 — Final Optical Composite &amp; Synthetic EHT VLBI Beam:</strong> Combines linear HDR scene + bloom (bypassing bloom in Redshift g-factor mode for false-color accuracy), applies 2D Gaussian VLBI beam blur + tangential EVPA polarization ticks in EHT 1.3mm mode, and finishes with optical vignette, ACES Filmic tone mapping, sRGB gamma (1/2.2), and blue-noise dithering.</li>
+          </ul>
+        </div>
+        <div class="eq-card">
+          <div class="eq-title">Live RK4 Benchmark Verification (b = 10 r<sub>s</sub>) &amp; Render Target Status</div>
+          <div class="bench-grid">
+            <div class="bench-stat"><span class="metric-lbl">Exact RK4 Δφ (10 rₛ)</span><span id="bench-rk4" class="metric-val c-cyan">—</span></div>
+            <div class="bench-stat"><span class="metric-lbl">Einstein Weak-Field 2rₛ/b</span><span class="metric-val c-amber">0.2000 rad (11.46°)</span></div>
+            <div class="bench-stat"><span class="metric-lbl">Strong-Field Excess</span><span id="bench-excess" class="metric-val c-emerald">—</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Non-blocking Toast Feedback -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* =======================================================================
+         1. FUNDAMENTAL CONSTANTS, ASTROPHYSICAL PRESETS & EXACT KERR FORMULAS
+         ======================================================================= */
+      const CONST = {
+        B_CRIT_RS: 1.5 * Math.sqrt(3) // 2.598076211 r_s
+      };
+
+      const PRESETS = {
+        m87:           { name: 'M87*',           massLabel: '6.50×10⁹ M☉',  metric: 'kerr',     spin: 0.900, jets: true,  star: false, disk: true },
+        sgra:          { name: 'Sgr A*',         massLabel: '4.30×10⁶ M☉',  metric: 'kerr',     spin: 0.750, jets: false, star: true,  disk: true },
+        schwarzschild: { name: 'Schwarzschild',  massLabel: '10.0 M☉ (a=0)',metric: 'kerr',     spin: 0.000, jets: false, star: true,  disk: true },
+        extremal:      { name: 'Extremal Kerr',  massLabel: 'a* = 0.998',   metric: 'kerr',     spin: 0.998, jets: true,  star: false, disk: true },
+        ellis:         { name: 'Ellis Wormhole', massLabel: 'Throat Bridge',metric: 'wormhole', spin: 0.000, jets: false, star: false, disk: true }
+      };
+
+      // Exact Kerr outer horizon r_+ in r_g units (r_s = 2 r_g)
+      function kerrHorizonRg(a) {
+        const ac = Math.max(0, Math.min(0.9999, a));
+        return 1.0 + Math.sqrt(Math.max(0, 1.0 - ac * ac));
+      }
+
+      // Exact Bardeen-Press-Teukolsky prograde ISCO in r_g units
+      function kerrIscoRg(a) {
+        const ac = Math.max(0, Math.min(0.9999, a));
+        const om = Math.max(0, 1.0 - ac * ac);
+        const z1 = 1.0 + Math.cbrt(om) * (Math.cbrt(1.0 + ac) + Math.cbrt(1.0 - ac));
+        const z2 = Math.sqrt(3.0 * ac * ac + z1 * z1);
+        return 3.0 + z2 - Math.sqrt(Math.max(0, (3.0 - z1) * (3.0 + z1 + 2.0 * z2)));
+      }
+
+      // Exact prograde equatorial photon orbit r_ph(a*) in r_g units
+      function kerrPhotonRg(a) {
+        const ac = Math.max(0, Math.min(0.9999, a));
+        return 2.0 * (1.0 + Math.cos((2.0 / 3.0) * Math.acos(-ac)));
+      }
+
+      // Exact Boyer-Lindquist equatorial prograde null effective potential V_eff(r) = 1 / b_+^2(r)
+      function kerrNullVeff(rRg, a) {
+        const delta = Math.max(0, rRg * rRg - 2.0 * rRg + a * a);
+        const denom = rRg * rRg * rRg + a * a * rRg + 2.0 * a * a;
+        const invB = (2.0 * a + rRg * Math.sqrt(delta)) / Math.max(denom, 1e-8);
+        return invB * invB;
+      }
+
+      /* =======================================================================
+         2. APPLICATION STATE
+         ======================================================================= */
+      const isNarrowMobile = window.innerWidth < 768;
+
+      const state = {
+        mode: '3d',                                // '3d' | '2d'
+        metric: 'kerr',                            // 'kerr' | 'wormhole'
+        presetKey: 'm87',
+        quality: isNarrowMobile ? 'perf' : 'balanced',
+        playing: true,
+        zen: false,
+        time: 0,
+
+        // Kerr & Volumetric parameters
+        spin: 0.900,
+        vizMode: 0,                                // 0: Cinematic HDR, 1: EHT 1.3mm+Pol, 2: Redshift g, 3: Photon Rings
+        exposure: 1.15,
+        bloomEnabled: true,
+        bloomIntensity: 0.75,
+        showDisk: true,
+        showJets: true,
+        showStar: false,
+        showGrid: false,
+        starAngle: 2.35,
+        starPos: [0, 0, -14],
+
+        // Morris-Thorne Wormhole parameters (in r_s units)
+        b0: 1.00,
+        flare: 1.00,
+        showStreams: true,
+        showUnivB: true,
+        camL: 8.5,
+
+        // Orbit camera (Kerr distance in r_g units)
+        az: 0.25, targetAz: 0.25,
+        tilt: 11, targetTilt: 11,
+        dist: 25.0, targetDist: 25.0,
+        autoOrbit: true,
+
+        // Plunge / Throat Traversal state
+        flight: {
+          active: false,
+          done: false,
+          r: 16.0,
+          l: 8.0,
+          tCoord: 0.0,
+          tau: 0.0,
+          beta: 0.0,
+          savedDist: 25.0,
+          savedTilt: 11.0,
+          savedAuto: true
+        },
+
+        // 2D Adaptive RK4 state
+        rayCount2D: 22,
+        probeImpact2D: 2.75,
+        launcherOn: false,
+        showNewtonian: false,
+        beamRays: [],
+        customRays: [],
+        hoverActive: false,
+        hoverWorld: { x: -10, y: 2.75 },
+        probeRay: null,
+        drag2D: { active: false, start: null, curr: null },
+
+        // V4 Evaluator Overlays (ALL strictly hidden on initial load)
+        plotsOpen: false,
+        plotTab: 'deflect',
+        valCache: null,
+        tourOpen: false,
+        tourStep: 0,
+        tween: null,
+
+        webglReady: false,
+        webglError: null
+      };
+
+      /* =======================================================================
+         3. DOM ELEMENT REFERENCES
+         ======================================================================= */
+      const $ = (id) => document.getElementById(id);
+
+      const canvas3d = $('canvas3d'), canvas2d = $('canvas2d');
+      const ctx2d = canvas2d.getContext('2d');
+      const canvasPlot = $('canvas-plot'), ctxPlot = canvasPlot.getContext('2d');
+
+      const tab3d = $('tab-3d'), tab2d = $('tab-2d');
+      const selectPreset = $('select-preset'), selectQuality = $('select-quality');
+      const btnControls = $('btn-controls'), controlPanel = $('control-panel'), fpsText = $('fps-text');
+      const topMetric = $('top-metric'), topParam = $('top-param'), topRplus = $('top-rplus'), topRph = $('top-rph'), topIsco = $('top-isco');
+
+      const btnMetricKerr = $('btn-metric-kerr'), btnMetricWh = $('btn-metric-wh'), badgeMetric = $('badge-metric');
+      const secKerr = $('sec-kerr-params'), kerr3dOnly = $('kerr-3d-only');
+      const secWh = $('sec-wh-params'), wh3dOnly = $('wh-3d-only');
+      const secHdr = $('sec-hdr-render'), badgeHdrFmt = $('badge-hdr-fmt');
+      const sec2d = $('sec-2d-params');
+
+      const sliderSpin = $('slider-spin'), valSpin = $('val-spin'), badgeRegime = $('badge-regime');
+      const toggleBloom = $('toggle-bloom'), sliderBloom = $('slider-bloom'), valBloom = $('val-bloom');
+      const sliderExposure = $('slider-exposure'), valExposure = $('val-exposure');
+      const toggleDisk = $('toggle-disk'), toggleJets = $('toggle-jets'), toggleStar = $('toggle-star');
+      const toggleGridKerr = $('toggle-grid-kerr'), toggleGridWh = $('toggle-grid-wh');
+      const sliderB0 = $('slider-b0'), valB0 = $('val-b0'), sliderFlare = $('slider-flare'), valFlare = $('val-flare');
+      const toggleStreams = $('toggle-streams'), toggleUnivB = $('toggle-univb');
+
+      const sliderRayCount = $('slider-raycount'), valRayCount = $('val-raycount');
+      const sliderImpact = $('slider-impact'), valImpact = $('val-impact');
+      const toggleLauncher = $('toggle-launcher'), toggleNewtonian = $('toggle-newtonian');
+      const btn2dBeam = $('btn-2d-beam'), btnCritical = $('btn-critical-orbit'), btnClear2d = $('btn-clear-2d');
+
+      const telTitle = $('tel-title'), telMass = $('tel-mass');
+      const telGridKerr = $('tel-grid-kerr'), telGridWh = $('tel-grid-wh');
+      const telRplus = $('tel-rplus'), telIsco = $('tel-isco'), telRph = $('tel-rph'), telBcrit = $('tel-bcrit');
+      const telWhB0 = $('tel-wh-b0'), telWhL = $('tel-wh-l'), telWhR = $('tel-wh-r'), telWhSheet = $('tel-wh-sheet');
+
+      const legendEht = $('legend-eht'), legendRedshift = $('legend-redshift'), legendRings = $('legend-rings');
+      const legendProbe2d = $('legend-probe-2d'), probeTitle = $('probe-title'), probeFate = $('probe-fate');
+      const probeB = $('probe-b'), probeDef = $('probe-def'), probeRmin = $('probe-rmin');
+
+      const cmdPlay = $('cmd-play'), cmdPlunge = $('cmd-plunge'), cmdReset = $('cmd-reset');
+      const cmdSnapshot = $('cmd-snapshot'), cmdPlots = $('cmd-plots'), cmdTour = $('cmd-tour');
+      const cmdEquations = $('cmd-equations'), cmdZen = $('cmd-zen');
+      const zenStrip = $('zen-strip'), zenPreset = $('zen-preset'), zenParamLbl = $('zen-param-lbl');
+      const zenParamVal = $('zen-param-val'), zenRplus = $('zen-rplus'), zenIsco = $('zen-isco');
+
+      const plotsPanel = $('plots-panel'), btnClosePlots = $('btn-close-plots'), badgePlot = $('badge-plot');
+      const tabPlotDeflect = $('tab-plot-deflect'), tabPlotVeff = $('tab-plot-veff');
+      const plotReadout = $('plot-readout'), plotLegend = $('plot-legend'), btnExportCsv = $('btn-export-csv');
+
+      const tourBar = $('tour-bar'), btnCloseTour = $('btn-close-tour'), tourStepBadge = $('tour-step-badge');
+      const tourHeading = $('tour-heading'), tourCaption = $('tour-caption'), btnTourPrev = $('btn-tour-prev'), btnTourNext = $('btn-tour-next');
+
+      const plungeHud = $('plunge-hud'), plungeTitle = $('plunge-title'), plungeStatus = $('plunge-status');
+      const plLbl1 = $('pl-lbl-1'), plLbl2 = $('pl-lbl-2'), plLbl3 = $('pl-lbl-3'), plLbl4 = $('pl-lbl-4'), plLbl5 = $('pl-lbl-5');
+      const plVal1 = $('pl-val-1'), plVal2 = $('pl-val-2'), plVal3 = $('pl-val-3'), plVal4 = $('pl-val-4'), plVal5 = $('pl-val-5');
+      const plCell5 = $('pl-cell-5'), btnPlungeRestart = $('btn-plunge-restart'), btnPlungeExit = $('btn-plunge-exit');
+
+      const eqModal = $('equations-modal'), btnCloseEq = $('btn-close-eq');
+      const tabEqPhysics = $('tab-eq-physics'), tabEqMethods = $('tab-eq-methods');
+      const panelEqPhysics = $('panel-eq-physics'), panelEqMethods = $('panel-eq-methods');
+      const benchRk4 = $('bench-rk4'), benchExcess = $('bench-excess');
+      const toastEl = $('toast');
+
+      let toastTimer = null;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+      }
+
+      /* =======================================================================
+         4. TELEMETRY & VISIBILITY SYNCHRONIZATION
+         ======================================================================= */
+      function updateTelemetry() {
+        const p = PRESETS[state.presetKey] || PRESETS.m87;
+        const a = state.spin;
+        const rPlusRs = kerrHorizonRg(a) / 2.0;
+        const rIscoRs = kerrIscoRg(a) / 2.0;
+        const rPhRs = kerrPhotonRg(a) / 2.0;
+        const bCritEff = CONST.B_CRIT_RS * (1.0 - 0.035 * a * a);
+        const isWh = state.metric === 'wormhole';
+
+        const lCur = state.flight.active ? state.flight.l : state.camL;
+        const rAreal = Math.sqrt(state.b0 * state.b0 + state.flare * state.flare * lCur * lCur);
+
+        // Top Bar Inline Telemetry
+        topMetric.textContent = isWh ? 'Wormhole' : 'Kerr';
+        topMetric.className = isWh ? 'c-emerald' : 'c-amber';
+        if (isWh) {
+          topParam.innerHTML = `b₀ <b>${state.b0.toFixed(2)}</b>`;
+          topRplus.innerHTML = `l <b>${lCur >= 0 ? '+' : ''}${lCur.toFixed(1)}</b>`;
+          topRph.innerHTML = `r(l) <b>${rAreal.toFixed(2)}</b>`;
+          topIsco.innerHTML = `<b class="c-emerald">${lCur >= 0 ? 'Univ A' : 'Univ B'}</b>`;
+        } else {
+          topParam.innerHTML = `a* <b>${a.toFixed(3)}</b>`;
+          topRplus.innerHTML = `r₊ <b>${rPlusRs.toFixed(3)}</b>`;
+          topRph.innerHTML = `r_ph <b>${rPhRs.toFixed(3)}</b>`;
+          topIsco.innerHTML = `ISCO <b>${rIscoRs.toFixed(3)}</b>`;
+        }
+
+        // Drawer Telemetry Card
+        telTitle.textContent = isWh ? 'Morris–Thorne Throat' : p.name;
+        telMass.textContent = isWh ? `b₀ = ${state.b0.toFixed(2)} rₛ` : p.massLabel;
+
+        telRplus.textContent = `${rPlusRs.toFixed(3)} rₛ`;
+        telIsco.textContent = `${rIscoRs.toFixed(3)} rₛ`;
+        telRph.textContent = `${rPhRs.toFixed(3)} rₛ`;
+        telBcrit.textContent = `${bCritEff.toFixed(3)} rₛ`;
+        badgeRegime.textContent = a < 0.02 ? 'Schwarzschild' : (a > 0.90 ? 'Near-Extremal' : 'Spinning');
+
+        telWhB0.textContent = `${state.b0.toFixed(2)} rₛ`;
+        telWhL.textContent = `${lCur >= 0 ? '+' : ''}${lCur.toFixed(2)} rₛ`;
+        telWhR.textContent = `${rAreal.toFixed(2)} rₛ`;
+        telWhSheet.textContent = Math.abs(lCur) < 0.18 ? 'Throat (l≈0)' : (lCur > 0 ? 'Universe A' : 'Universe B');
+
+        // Zen Strip
+        zenPreset.textContent = isWh ? 'Ellis Wormhole' : p.name;
+        if (isWh) {
+          zenParamLbl.textContent = 'b₀';
+          zenParamVal.textContent = `${state.b0.toFixed(2)} rₛ`;
+          zenRplus.textContent = `l=${lCur.toFixed(1)}`;
+          zenIsco.textContent = lCur >= 0 ? 'Univ A' : 'Univ B';
+        } else {
+          zenParamLbl.textContent = 'a*';
+          zenParamVal.textContent = a.toFixed(3);
+          zenRplus.textContent = rPlusRs.toFixed(3);
+          zenIsco.textContent = rIscoRs.toFixed(3);
+        }
+      }
+
+      function syncVisibility() {
+        const is3d = state.mode === '3d';
+        const isWh = state.metric === 'wormhole';
+
+        document.body.dataset.mode = state.mode;
+        document.body.dataset.metric = state.metric;
+        document.body.dataset.viz = String(state.vizMode);
+
+        tab3d.classList.toggle('active', is3d);
+        tab3d.setAttribute('aria-selected', String(is3d));
+        tab2d.classList.toggle('active', !is3d);
+        tab2d.setAttribute('aria-selected', String(!is3d));
+
+        canvas3d.classList.toggle('hidden', !is3d);
+        canvas2d.classList.toggle('hidden', is3d);
+
+        btnMetricKerr.classList.toggle('active', !isWh);
+        btnMetricWh.classList.toggle('active', isWh);
+        badgeMetric.textContent = isWh ? 'Wormhole' : 'Kerr';
+
+        secKerr.classList.toggle('hidden', isWh);
+        kerr3dOnly.classList.toggle('hidden', !is3d || isWh);
+        secWh.classList.toggle('hidden', !isWh);
+        wh3dOnly.classList.toggle('hidden', !is3d || !isWh);
+        secHdr.classList.toggle('hidden', !is3d);
+        sec2d.classList.toggle('hidden', is3d);
+
+        telGridKerr.classList.toggle('hidden', isWh);
+        telGridWh.classList.toggle('hidden', !isWh);
+
+        legendEht.classList.toggle('hidden', !(is3d && !isWh && state.vizMode === 1));
+        legendRedshift.classList.toggle('hidden', !(is3d && !isWh && state.vizMode === 2));
+        legendRings.classList.toggle('hidden', !(is3d && !isWh && state.vizMode === 3));
+        legendProbe2d.classList.toggle('hidden', is3d);
+
+        cmdPlunge.classList.toggle('hidden', !is3d);
+        cmdPlunge.classList.toggle('plunge', !isWh);
+        cmdPlunge.classList.toggle('traverse', isWh);
+        if (!state.flight.active) {
+          cmdPlunge.textContent = isWh ? '🌀 Traverse Throat' : '☄ Plunge';
+          cmdPlunge.classList.remove('active');
+        } else {
+          cmdPlunge.textContent = isWh ? '✕ Exit Traversal' : '✕ Abort Plunge';
+          cmdPlunge.classList.add('active');
+        }
+
+        $('webgl-fallback').classList.toggle('hidden', !is3d || state.webglReady);
+      }
+
+      /* =======================================================================
+         5. STEP 2: 4-STAGE WEBGL HDR OPTICAL BLOOM & POST-PROCESSING PIPELINE
+         -----------------------------------------------------------------------
+         Pass 0: Linear HDR Volumetric Ray-Marcher -> fboScene (quality-scaled)
+         Pass 1: Soft-Knee Bright-Pass Extraction  -> fboBright (half-res)
+         Pass 2: Separable 9-Tap Gaussian Blur (H) -> fboPing (half-res)
+         Pass 3: Separable 9-Tap Gaussian Blur (V) -> fboPong (tight halo)
+                 + Optional 2nd wide ping-pong     -> fboBright (wide glow)
+         Pass 4: Optical Composite (Scene + Bloom), EHT 1.3mm VLBI Blur + EVPA,
+                 Vignette, ACES Filmic Tone Mapping, sRGB Gamma & Blue-Noise Dither
+         ======================================================================= */
+      const glPipe = {
+        gl: null,
+        isWebGL2: false,
+        vbo: null,
+        useSoftHdr: false,
+        fboFormat: null,   // { internalFormat, format, type, label }
+        programs: {},
+        fbos: {
+          scene: null,
+          bright: null,
+          ping: null,
+          pong: null,
+          sceneW: 0, sceneH: 0,
+          bloomW: 0, bloomH: 0
+        }
+      };
+
+      // Shared full-screen quad vertex shader (WebGL1 & WebGL2 compatible)
+      const VS_QUAD = `
+        attribute vec2 aPos;
+        varying vec2 vUv;
+        void main() {
+          vUv = aPos * 0.5 + 0.5;
+          gl_Position = vec4(aPos, 0.0, 1.0);
+        }
+      `;
+
+      // -----------------------------------------------------------------------
+      // PASS 0: Volumetric Kerr & Morris-Thorne Linear HDR Ray-Marcher
+      // -----------------------------------------------------------------------
+      const FS_SCENE = `
+        precision highp float;
+
+        uniform vec2  uRes;
+        uniform float uTime;
+        uniform vec3  uCamPos;
+        uniform vec3  uCamRight;
+        uniform vec3  uCamUp;
+        uniform vec3  uCamFwd;
+
+        uniform float uMetric;      // 0.0 = Kerr, 1.0 = Morris-Thorne Wormhole
+        uniform float uSpin;        // a* in [0, 0.998]
+        uniform float uRPlus;       // Outer horizon r_+ in r_g
+        uniform float uRIsco;       // Prograde ISCO in r_g
+        uniform float uB0;          // Wormhole throat radius in r_s
+        uniform float uFlare;       // Wormhole flaring factor
+        uniform float uCamL;        // Camera proper radial coordinate l in r_s
+
+        uniform float uViz;         // 0 Cinematic HDR, 1 EHT 1.3mm, 2 Redshift g, 3 Photon Rings
+        uniform float uExposure;    // Disk exposure / density
+        uniform float uDisk;        // Volumetric disk toggle
+        uniform float uJets;        // Polar jets toggle
+        uniform float uStar;        // Star S2 toggle
+        uniform vec3  uStarPos;     // Star S2 3D position
+        uniform float uGrid;        // Celestial RA/Dec grid toggle
+        uniform float uStreams;     // Wormhole trans-throat streams toggle
+        uniform float uUnivB;       // Wormhole Universe B parallax nebula toggle
+        uniform float uMaxSteps;    // Quality-scaled ray-march budget
+        uniform float uFbmOct;      // Quality-scaled FBM octaves
+        uniform float uPlungeBeta;  // Radial freefall velocity beta = v/c
+        uniform float uUseSoftHdr;  // 1.0 if 8-bit fallback FBO (encode c/(c+1))
+
+        float hash21(vec2 p) {
+          p = fract(p * vec2(234.34, 435.345));
+          p += dot(p, p + 34.23);
+          return fract(p.x * p.y);
+        }
+
+        float hash31(vec3 p) {
+          p = fract(p * 0.1031);
+          p += dot(p, p.yzx + 33.33);
+          return fract((p.x + p.y) * p.z);
+        }
+
+        float noise2(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+            mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+            u.y
+          );
+        }
+
+        float fbm(vec2 p) {
+          float v = 0.0;
+          float a = 0.5;
+          mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
+          for (int i = 0; i < 4; i++) {
+            if (float(i) >= uFbmOct) break;
+            v += a * noise2(p);
+            p = rot * p * 2.03 + vec2(11.3, 6.7);
+            a *= 0.5;
+          }
+          return v;
+        }
+
+        // Physical Planck Blackbody RGB Ramp (kelvin in [900, 28000])
+        vec3 planckRGB(float kelvin) {
+          float T = clamp(kelvin, 900.0, 28000.0) / 100.0;
+          float r, g, b;
+          if (T <= 66.0) {
+            r = 1.0;
+            g = clamp(0.39008157 * log(max(T, 1.0)) - 0.63184144, 0.0, 1.0);
+          } else {
+            r = clamp(1.29293618 * pow(max(T - 60.0, 0.1), -0.13320476), 0.0, 1.0);
+            g = clamp(1.12989086 * pow(max(T - 60.0, 0.1), -0.07551485), 0.0, 1.0);
+          }
+          if (T >= 66.0) {
+            b = 1.0;
+          } else if (T <= 19.0) {
+            b = 0.0;
+          } else {
+            b = clamp(0.54320679 * log(max(T - 10.0, 1.0)) - 1.19625409, 0.0, 1.0);
+          }
+          float cool = smoothstep(900.0, 1950.0, kelvin);
+          return vec3(r * (0.42 + 0.58 * cool), g * (0.16 + 0.84 * cool), b);
+        }
+
+        vec3 redshiftColormap(float g) {
+          vec3 c = mix(vec3(0.36, 0.00, 0.10), vec3(0.84, 0.12, 0.14), smoothstep(0.30, 0.58, g));
+          c = mix(c, vec3(0.96, 0.46, 0.08), smoothstep(0.58, 0.82, g));
+          c = mix(c, vec3(0.98, 0.99, 1.00), smoothstep(0.82, 1.00, g));
+          c = mix(c, vec3(0.20, 0.78, 0.98), smoothstep(1.00, 1.32, g));
+          c = mix(c, vec3(0.10, 0.34, 0.95), smoothstep(1.32, 1.68, g));
+          return c;
+        }
+
+        vec3 spectralStarColor(float rnd) {
+          if (rnd < 0.10) return vec3(0.58, 0.78, 1.00); // O/B blue-white
+          if (rnd < 0.28) return vec3(0.84, 0.92, 1.00); // A/F white-blue
+          if (rnd < 0.55) return vec3(1.00, 0.97, 0.92); // G solar
+          if (rnd < 0.80) return vec3(1.00, 0.82, 0.58); // K golden
+          return vec3(1.00, 0.58, 0.38);                 // M amber-red
+        }
+
+        vec3 celestialGrid(vec3 d, bool univB) {
+          float lon = atan(d.z, d.x);
+          float lat = asin(clamp(d.y, -1.0, 1.0));
+          float stepR = 0.26179938;
+          float cLat = max(0.16, cos(lat));
+          float dLon = abs(mod(lon + 0.5 * stepR, stepR) - 0.5 * stepR) * cLat;
+          float dLat = abs(mod(lat + 0.5 * stepR, stepR) - 0.5 * stepR);
+          float gLine = 1.0 - smoothstep(0.0032, 0.0105, min(dLon, dLat));
+          float eqLine = 1.0 - smoothstep(0.0042, 0.014, abs(lat));
+          vec3 baseC = univB ? vec3(0.08, 0.68, 0.55) : vec3(0.12, 0.44, 0.72);
+          vec3 eqC = univB ? vec3(0.85, 0.45, 0.95) : vec3(0.90, 0.68, 0.22);
+          return baseC * gLine * 0.52 + eqC * eqLine * 0.72;
+        }
+
+        // Deep 3-scale spectral starfield + tilted Milky Way dust band (Universe A)
+        vec3 sampleUniverseA(vec3 d, float pShift) {
+          if (uMetric < 0.5 && uViz > 0.5 && uViz < 1.5) return vec3(0.0);
+          float mute = (uMetric < 0.5 && uViz > 1.5) ? 0.26 : 1.0;
+
+          vec3 col = vec3(0.0022, 0.0034, 0.0072);
+
+          vec3 galN = normalize(vec3(0.32, 0.86, 0.39));
+          vec3 galU = normalize(cross(vec3(0.0, 1.0, 0.0), galN));
+          vec3 galV = cross(galN, galU);
+          float galLat = dot(d, galN);
+          float galLon = atan(dot(d, galV), dot(d, galU));
+
+          float bandWide = exp(-galLat * galLat * 14.0);
+          float bandCore = exp(-galLat * galLat * 64.0);
+          vec2 gUv = vec2(galLon * 2.2, galLat * 6.4);
+          float c1 = fbm(gUv + vec2(1.4, 0.2));
+          float c2 = fbm(gUv * 2.1 + vec2(c1 * 1.25, -c1 * 0.8));
+          float dustRift = smoothstep(0.38, 0.68, fbm(gUv * 2.5 + vec2(4.2, -1.7))) * bandCore;
+
+          vec3 mw = mix(vec3(0.036, 0.065, 0.14), vec3(0.19, 0.15, 0.12), c2) * bandWide * (0.45 + 0.92 * c1);
+          mw += vec3(0.15, 0.19, 0.27) * bandCore * c2 * 0.58;
+          mw *= (1.0 - 0.78 * dustRift);
+          col += mw * 0.78 * mute;
+
+          // Keep typical star luminance below bloom threshold (~0.85) to prevent noisy star flicker
+          for (int l = 0; l < 3; l++) {
+            float sc = (l == 0) ? 58.0 : ((l == 1) ? 114.0 : 186.0);
+            vec3 p = d * sc + vec3(float(l) * 13.7);
+            vec3 cell = floor(p);
+            vec3 f = fract(p) - 0.5;
+            float rnd = hash31(cell + float(l) * 23.1);
+            float thresh = ((l == 0) ? 0.976 : ((l == 1) ? 0.964 : 0.950)) - bandWide * 0.011;
+            if (rnd > thresh) {
+              vec3 offs = (vec3(hash31(cell + 1.1), hash31(cell + 2.7), hash31(cell + 4.3)) - 0.5) * 0.64;
+              float core = smoothstep(0.16, 0.01, length(f - offs));
+              float lum = pow(core, 2.3) * (0.42 + 0.88 * pow(hash31(cell + 8.3), 2.2));
+              float gain = (l == 0) ? 1.18 : ((l == 1) ? 0.68 : 0.36);
+              col += spectralStarColor(hash31(cell + 5.7)) * lum * gain * (1.0 - 0.50 * dustRift) * mute;
+            }
+          }
+
+          // Distant quasar aligned behind black hole
+          vec3 quasar = normalize(vec3(-0.28, 0.14, -0.95));
+          col += vec3(0.84, 0.94, 1.0) * pow(max(0.0, dot(d, quasar)), 720.0) * 2.4 * mute;
+
+          if (uPlungeBeta > 0.01) {
+            vec3 sTint = mix(vec3(1.0, 0.54, 0.36), vec3(0.64, 0.88, 1.0), clamp((pShift - 0.55) / 1.1, 0.0, 1.0));
+            col *= sTint * clamp(pow(max(pShift, 0.25), 1.6), 0.35, 3.6);
+          }
+
+          if (uGrid > 0.5) col += celestialGrid(d, false);
+          return col;
+        }
+
+        // Layered 3D Parallax Nebula + Starfield in Universe B (l < 0)
+        vec3 sampleUniverseB(vec3 d, vec3 parallaxVec) {
+          vec3 col = vec3(0.008, 0.016, 0.025);
+
+          if (uUnivB > 0.5) {
+            for (int s = 0; s < 3; s++) {
+              float shellR = (s == 0) ? 5.5 : ((s == 1) ? 11.5 : 22.0);
+              vec3 sd = normalize(d * shellR + parallaxVec * (1.10 / (float(s) + 0.85)));
+              float lon = atan(sd.z, sd.x);
+              float lat = asin(clamp(sd.y, -1.0, 1.0));
+              vec2 suv = vec2(lon * (1.8 + 0.65 * float(s)), lat * (3.1 + 0.85 * float(s)));
+
+              float n1 = fbm(suv + vec2(float(s) * 4.7 + uTime * 0.015, -float(s) * 2.3));
+              float n2 = fbm(suv * 1.9 + vec2(n1 * 1.6, -n1 * 1.15));
+              float wisps = smoothstep(0.30, 0.82, n2) * (0.45 + 0.55 * exp(-abs(lat + 0.20 * sin(lon * 2.0)) * 2.2));
+
+              if (s == 0) {
+                col += vec3(0.06, 0.84, 0.64) * wisps * 0.58;
+              } else if (s == 1) {
+                col += vec3(1.05, 0.60, 0.14) * wisps * 0.58;
+              } else {
+                col += vec3(0.62, 0.14, 0.90) * (0.26 + 0.90 * wisps) * 0.68;
+              }
+            }
+          }
+
+          for (int l = 0; l < 2; l++) {
+            float sc = (l == 0) ? 68.0 : 132.0;
+            vec3 p = d * sc + vec3(41.2, 17.8, 9.4 + float(l) * 7.1);
+            vec3 cell = floor(p);
+            vec3 f = fract(p) - 0.5;
+            float rnd = hash31(cell + float(l) * 19.3);
+            if (rnd > 0.960) {
+              vec3 offs = (vec3(hash31(cell + 1.1), hash31(cell + 2.7), hash31(cell + 4.3)) - 0.5) * 0.62;
+              float star = smoothstep(0.17, 0.01, length(f - offs));
+              float br = pow(star, 2.2) * (0.50 + 0.95 * hash31(cell + 8.3));
+              vec3 tint = mix(vec3(0.42, 1.0, 0.84), vec3(1.0, 0.78, 0.42), hash31(cell + 5.1));
+              col += tint * br * (l == 0 ? 1.15 : 0.62);
+            }
+          }
+
+          vec3 beaconB = normalize(vec3(0.30, -0.16, 0.94));
+          col += vec3(0.54, 1.0, 0.86) * pow(max(0.0, dot(d, beaconB)), 620.0) * 2.5;
+
+          if (uGrid > 0.5) col += celestialGrid(d, true);
+          return col;
+        }
+
+        float distSqSeg(vec3 p, vec3 a, vec3 b) {
+          vec3 ab = b - a;
+          float t = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
+          vec3 df = p - (a + ab * t);
+          return dot(df, df);
+        }
+
+        // Volumetric Polar Jets (HDR core feeds cleanly into Pass 1 bloom)
+        vec3 samplePolarJet(vec3 pos, vec3 dir, float dt) {
+          float ay = abs(pos.y);
+          if (ay < uRPlus * 0.88 || ay > 25.0) return vec3(0.0);
+          float rad = uRPlus * 0.44 + mix(0.28, 0.15, uSpin) * pow(ay, 0.85);
+          float rho = length(pos.xz);
+          if (rho > rad * 1.72) return vec3(0.0);
+
+          float nr = rho / max(rad, 0.01);
+          float prof = exp(-nr * nr * 2.3) * (0.68 + 0.55 * exp(-pow(nr - 0.65, 2.0) * 14.0));
+          float ax = smoothstep(uRPlus * 0.88, uRPlus * 2.0, ay) * (1.0 - smoothstep(10.5, 24.5, ay));
+          float phi = atan(pos.z, pos.x);
+          float helix = 0.54 + 0.46 * sin(3.0 * phi - 1.15 * ay * sign(pos.y) + uTime * 3.6);
+          float turb = 0.65 + 0.35 * noise2(vec2(phi * 2.0, ay * 0.8 - uTime * 2.2));
+          float power = 0.22 + 1.25 * uSpin * uSpin;
+
+          float betaJ = 0.35 + 0.42 * uSpin;
+          float gJ = sqrt(max(0.08, 1.0 - betaJ * betaJ)) / max(0.15, 1.0 - betaJ * dot(normalize(-dir), vec3(0.0, sign(pos.y), 0.0)));
+          float val = prof * ax * helix * turb * power * clamp(pow(gJ, 1.75), 0.25, 3.4) * dt * 0.25;
+
+          if (uViz > 0.5 && uViz < 1.5) return vec3(val * 0.85);
+          if (uViz > 1.5 && uViz < 2.5) return redshiftColormap(gJ) * val * 0.85;
+          if (uViz > 2.5) return vec3(0.62, 0.46, 1.0) * val * 0.55;
+          return mix(vec3(0.38, 0.38, 1.15), vec3(0.75, 0.96, 1.35), exp(-nr * 2.0)) * val * 1.85;
+        }
+
+        // Flared 3D Volumetric Gaussian Accretion Disk + Planck Blackbody HDR Radiance
+        float diskScaleHeight(float r) {
+          return 0.14 + 0.13 * pow(max(0.0, r - uRIsco), 0.72);
+        }
+
+        void sampleVolumetricDisk(vec3 pos, vec3 dir, float ds, int passOrder, float pShift, inout vec3 accum, inout float trans) {
+          float r = length(pos.xz);
+          float rIn = max(uRIsco * 0.94, uRPlus * 1.07);
+          float rOut = max(17.5, rIn + 12.5);
+          if (r < rIn || r > rOut) return;
+
+          float H = diskScaleHeight(r);
+          if (abs(pos.y) > 2.75 * H) return;
+
+          float vProf = exp(-0.5 * (pos.y * pos.y) / (H * H));
+          float nr = (r - rIn) / (rOut - rIn);
+          float rEnv = smoothstep(0.0, 0.085, nr) * pow(max(0.0, 1.0 - smoothstep(0.44, 1.0, nr)), 1.25);
+
+          float phi = atan(pos.z, pos.x);
+          float omega = 1.0 / (pow(max(r, 1.05), 1.5) + uSpin);
+          float shearPhi = phi + uTime * omega * 7.8 + 2.90 * log(max(r, 1.05));
+
+          vec2 pBase = vec2(cos(shearPhi), sin(shearPhi)) * (r * 0.34);
+          vec2 qWarp = vec2(
+            fbm(pBase + vec2(r * 0.25, -uTime * 0.09)),
+            fbm(pBase * 1.25 + vec2(5.2, 1.3 + pos.y * 1.4))
+          );
+          float fFinal = fbm(pBase * 1.45 + 1.85 * qWarp + vec2(1.7, 9.2 - uTime * 0.07));
+
+          float filaments = smoothstep(0.42, 0.84, fFinal);
+          float dustLane = smoothstep(0.16, 0.42, qWarp.x);
+          float spiralWaves = 0.65 + 0.35 * sin(r * 4.2 + qWarp.y * 4.6);
+
+          float structFactor = (uViz > 0.5 && uViz < 1.5)
+            ? (0.68 + 0.48 * qWarp.x)
+            : ((0.28 + 1.30 * filaments) * (0.40 + 0.60 * dustLane) * spiralWaves);
+
+          float density = vProf * rEnv * structFactor * clamp(uExposure, 0.35, 2.20);
+          if (density < 0.004) return;
+
+          vec3 tang = normalize(vec3(pos.z, 0.0, -pos.x));
+          float delta = max(0.06, r * r - 2.0 * r + uSpin * uSpin);
+          float gGrav = sqrt(clamp(delta / (r * r + uSpin * uSpin), 0.05, 1.0));
+          float beta = clamp((r * omega) / max(gGrav, 0.24), 0.02, 0.74);
+          float gDop = sqrt(max(0.08, 1.0 - beta * beta)) / max(0.12, 1.0 - beta * dot(normalize(-dir), tang));
+          float gTot = gGrav * gDop * pShift;
+
+          float opacityScale = (uViz > 2.5) ? 0.32 : 0.82;
+          float stepTrans = exp(-density * opacityScale * ds);
+          float weight = 1.0 - stepTrans;
+
+          vec3 emitCol;
+          if (uViz > 1.5 && uViz < 2.5) {
+            emitCol = redshiftColormap(gTot) * (0.76 + 0.48 * filaments) * 1.18;
+          } else if (uViz > 2.5) {
+            if (passOrder <= 0) emitCol = vec3(0.16, 0.68, 0.94) * (0.68 + 0.55 * filaments);
+            else if (passOrder == 1) emitCol = vec3(1.15, 0.80, 0.16) * 2.15;
+            else emitCol = vec3(0.92, 0.42, 1.30) * 3.4 + vec3(0.65);
+          } else {
+            // True linear HDR Planck radiance (> 1.0 on approaching blue-white crescent & inner ring)
+            float spinHeat = mix(5100.0, 8600.0, smoothstep(5.8, 1.4, uRIsco));
+            float tEmit = spinHeat * pow(uRIsco / max(r, uRIsco * 0.92), 0.75) * (0.58 + 0.74 * filaments);
+            float tObs = gTot * tEmit;
+            vec3 bb = planckRGB(tObs);
+            float beam = clamp(pow(max(gTot, 0.12), 3.0), 0.05, 6.8);
+            emitCol = bb * (0.95 + 1.65 * filaments) * beam * 2.05;
+
+            if (uViz > 0.5 && uViz < 1.5) {
+              float syncRing = (exp(-nr * 2.75) * 2.5 + 0.25) * dot(emitCol, vec3(0.32, 0.52, 0.16));
+              emitCol = vec3(syncRing);
+            }
+          }
+
+          accum += trans * emitCol * weight * 1.42;
+          trans *= stepTrans;
+        }
+
+        // Morris-Thorne / Ellis Traversable Wormhole Linear HDR Ray-Marcher
+        vec3 traceWormhole(vec3 dir, float ign) {
+          vec3 e1 = normalize(uCamPos);
+          float vl = dot(dir, e1);
+          vec3 tVec = dir - vl * e1;
+          float vPerp = length(tVec);
+          vec3 e2 = (vPerp > 1e-5)
+            ? (tVec / vPerp)
+            : normalize(cross(e1, abs(e1.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+
+          float alpha = uFlare * uFlare;
+          float b02 = uB0 * uB0;
+          float l = uCamL;
+          float r0 = sqrt(b02 + alpha * l * l);
+          float L = r0 * vPerp;
+          float L2 = L * L;
+          float phi = 0.0;
+          float minAbsL = abs(l);
+
+          vec3 accum = vec3(0.0);
+          float trans = 1.0;
+
+          float dt0 = clamp(0.075 * r0, 0.03, 0.60) * ign;
+          l += dt0 * vl;
+          phi += dt0 * (L / (r0 * r0 + 1e-6));
+
+          for (int i = 0; i < 145; i++) {
+            if (float(i) >= uMaxSteps) break;
+            float r2 = b02 + alpha * l * l;
+            float r = sqrt(r2);
+            if (abs(l) > 36.0 && l * vl > 0.0 && i > 4) break;
+
+            float dt = clamp(0.075 * r, 0.032, 0.80);
+            if (uStreams > 0.5 && abs(l) < 7.5) dt = min(dt, 0.16);
+
+            float acc1 = (alpha * L2 * l) / (r2 * r2 + 1e-6);
+            float lMid = l + 0.5 * dt * vl;
+            float vlMid = vl + 0.5 * dt * acc1;
+            float r2Mid = b02 + alpha * lMid * lMid;
+            float accMid = (alpha * L2 * lMid) / (r2Mid * r2Mid + 1e-6);
+
+            l += dt * vlMid;
+            vl += dt * accMid;
+            phi += dt * (L / (r2Mid + 1e-6));
+            minAbsL = min(minAbsL, abs(l));
+
+            if (uStreams > 0.5 && abs(l) < 7.2 && trans > 0.04) {
+              vec3 sDir = normalize(cos(phi) * e1 + sin(phi) * e2);
+              float yPlane = (sDir.y * 0.92 + sDir.x * 0.38) * r;
+              float hStream = 0.16 * uB0 + 0.08 * abs(l);
+              if (abs(yPlane) < 2.6 * hStream) {
+                float ang = atan(sDir.z, sDir.x);
+                float twist = ang * 2.0 + l * 0.95 - uTime * 1.65;
+                float fil = fbm(vec2(cos(twist), sin(twist)) * 1.85 + vec2(l * 0.45, uTime * 0.25));
+                float strand = smoothstep(0.40, 0.82, fil) * exp(-0.5 * (yPlane * yPlane) / (hStream * hStream));
+                float envL = (1.0 - smoothstep(2.2, 7.0, abs(l))) * smoothstep(0.0, 0.35, abs(l) + 0.25);
+                float dens = strand * envL * (0.75 + 0.90 * exp(-abs(l) * 0.55));
+                if (dens > 0.005) {
+                  float stepT = exp(-dens * 0.56 * dt);
+                  vec3 colA = vec3(0.28, 0.85, 1.15);
+                  vec3 colThroat = vec3(0.55, 1.65, 1.25);
+                  vec3 colB = vec3(1.25, 0.58, 1.05);
+                  vec3 sCol = (l >= 0.0)
+                    ? mix(colThroat, colA, smoothstep(0.0, 3.2, l))
+                    : mix(colThroat, colB, smoothstep(0.0, 3.2, -l));
+                  accum += trans * sCol * (1.0 - stepT) * 2.65;
+                  trans *= stepT;
+                }
+              }
+            }
+          }
+
+          vec3 endDir = normalize(cos(phi) * e1 + sin(phi) * e2);
+          vec3 bg = (l < 0.0)
+            ? sampleUniverseB(endDir, e2 * clamp(L, 0.0, 3.5))
+            : sampleUniverseA(endDir, 1.0);
+          accum += trans * bg;
+
+          // High-energy caustic throat rim (> 1.0 HDR) feeds cleanly into Pass 1 optical bloom
+          float edge = abs(L - uB0) / max(uB0, 0.2);
+          float causticCore = exp(-edge / 0.025) * exp(-minAbsL * 0.38);
+          float causticHalo = exp(-edge / 0.11) * exp(-minAbsL * 0.28);
+          vec3 refractiveRim = vec3(
+            exp(-abs(L - uB0 * 0.985) / (0.032 * uB0)),
+            exp(-abs(L - uB0 * 1.000) / (0.030 * uB0)),
+            exp(-abs(L - uB0 * 1.018) / (0.034 * uB0))
+          ) * exp(-minAbsL * 0.35);
+
+          accum += trans * (
+            vec3(0.28, 1.28, 1.05) * causticHalo * 0.60 +
+            refractiveRim * vec3(1.35, 1.75, 2.05) * 1.18 +
+            vec3(2.40) * causticCore * 0.95
+          );
+          return accum;
+        }
+
+        // Safe Soft-HDR encode for 8-bit UNSIGNED_BYTE fallback targets
+        vec3 encodeOut(vec3 hdr) {
+          vec3 c = clamp(hdr, vec3(0.0), vec3(24.0));
+          if (uUseSoftHdr > 0.5) {
+            return c / (c + vec3(1.0));
+          }
+          return c;
+        }
+
+        void main() {
+          vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;
+          vec3 obsDir = normalize(uCamFwd * 1.05 + uCamRight * uv.x + uCamUp * uv.y);
+
+          // Per-pixel Interleaved Gradient Noise (Blue-Noise) step jitter
+          float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+
+          if (uMetric > 0.5) {
+            vec3 whHDR = traceWormhole(obsDir, ign);
+            gl_FragColor = vec4(encodeOut(whHDR), 1.0);
+            return;
+          }
+
+          // Special Relativistic Aberration during Plunge
+          vec3 dir = obsDir;
+          float pShift = 1.0;
+          if (uPlungeBeta > 0.005) {
+            float cT = dot(obsDir, uCamFwd);
+            vec3 perp = obsDir - cT * uCamFwd;
+            float pL = length(perp);
+            float den = max(0.04, 1.0 - uPlungeBeta * cT);
+            float cP = clamp((cT - uPlungeBeta) / den, -0.9999, 0.9999);
+            float sP = sqrt(max(0.0, 1.0 - cP * cP));
+            dir = (pL > 1e-5) ? normalize(uCamFwd * cP + (perp / pL) * sP) : uCamFwd * sign(cP);
+            pShift = clamp(1.0 / den, 0.35, 3.8);
+          }
+
+          vec3 pos = uCamPos;
+          vec3 Lray = cross(pos, dir);
+          float h2 = dot(Lray, Lray);
+          float LzFwd = dir.z * pos.x - dir.x * pos.z;
+          float hEff2 = max(0.20, h2 - 2.25 * uSpin * LzFwd + uSpin * uSpin * 0.65);
+
+          float rInit = length(pos);
+          pos += dir * (clamp(0.055 * (rInit - uRPlus), 0.0, 0.62) * ign);
+
+          vec3 accum = vec3(0.0);
+          float trans = 1.0;
+          bool captured = false;
+          float minR = 1e5;
+          float minStar = 1e5;
+          float starR = 0.85;
+
+          bool wasOutsideDisk = true;
+          int diskPass = -1;
+
+          for (int i = 0; i < 168; i++) {
+            if (float(i) >= uMaxSteps) break;
+            float r2 = dot(pos, pos);
+            float r = sqrt(r2);
+            minR = min(minR, r);
+
+            if (r <= uRPlus * 1.02) { captured = true; break; }
+            if (r > 60.0 && dot(pos, dir) > 0.0) break;
+
+            float baseDt = (uMaxSteps > 140.0) ? 0.052 : ((uMaxSteps > 100.0) ? 0.068 : 0.095);
+            float dt = clamp(baseDt * r, 0.045, 1.10);
+
+            float rCyl = length(pos.xz);
+            float H = diskScaleHeight(rCyl);
+            if (uDisk > 0.5 && rCyl > uRPlus * 1.04 && rCyl < 20.0 && abs(pos.y) < 3.0 * H) {
+              dt = min(dt, clamp(0.42 * H, 0.065, 0.34));
+            }
+
+            vec3 prev = pos;
+
+            float r5 = r2 * r2 * r + 1e-5;
+            vec3 acc = (-3.0 * hEff2 / r5) * pos;
+            if (uSpin > 0.001) {
+              float r3 = r2 * r + 0.25;
+              vec3 sVec = vec3(0.0, uSpin, 0.0);
+              vec3 rHat = pos / max(r, 0.001);
+              acc += 2.2 * cross(dir, (3.0 * dot(sVec, rHat) * rHat - sVec) / r3);
+            }
+
+            dir += acc * dt;
+            pos += dir * dt;
+
+            if (uJets > 0.5 && trans > 0.04) {
+              accum += trans * samplePolarJet(pos, dir, dt);
+            }
+
+            if (uStar > 0.5 && trans > 0.04) {
+              float dS = sqrt(distSqSeg(uStarPos, prev, pos));
+              minStar = min(minStar, dS);
+              if (dS <= starR) {
+                float limb = sqrt(max(0.0, 1.0 - (dS / starR) * (dS / starR)));
+                vec3 sCol = (uViz > 0.5 && uViz < 1.5)
+                  ? vec3(2.2 * limb)
+                  : mix(vec3(0.45, 0.80, 1.10), vec3(1.15, 1.12, 1.25), limb) * (3.2 + 2.8 * limb);
+                accum += trans * sCol;
+                trans = 0.0;
+                break;
+              }
+            }
+
+            if (uDisk > 0.5 && trans > 0.02) {
+              vec3 mid = 0.5 * (prev + pos);
+              float mr = length(mid.xz);
+              float mH = diskScaleHeight(mr);
+              if (abs(mid.y) < 2.6 * mH && mr > uRPlus * 1.06 && mr < 19.5) {
+                if (wasOutsideDisk) { diskPass++; wasOutsideDisk = false; }
+                sampleVolumetricDisk(mid, dir, length(pos - prev), diskPass, pShift, accum, trans);
+              } else if (abs(mid.y) > 3.1 * mH) {
+                wasOutsideDisk = true;
+              }
+            }
+          }
+
+          // Orbiting Star S2 atmospheric lensing halo
+          if (uStar > 0.5 && minStar < starR * 3.8 && trans > 0.02) {
+            float halo = exp(-max(0.0, minStar - starR) / (starR * 0.70));
+            accum += trans * ((uViz > 0.5 && uViz < 1.5) ? vec3(1.1) : vec3(0.62, 0.88, 1.15)) * halo * 1.45;
+          }
+
+          // Sharp HDR Photon Ring emission (ignites Pass 1 optical bloom naturally)
+          float rPhApprox = mix(3.0, 1.65, uSpin * clamp(LzFwd / max(sqrt(h2), 0.1), -0.5, 1.0));
+          float ringTight = exp(-abs(minR - rPhApprox) / 0.095);
+          float ringSoft  = exp(-abs(minR - rPhApprox) / 0.55);
+          if (!captured && minR < rPhApprox + 2.4 && trans > 0.03) {
+            if (uViz > 2.5) {
+              accum += trans * (vec3(0.95, 0.45, 1.45) * ringTight * 2.5 + vec3(0.55, 0.25, 0.95) * ringSoft * 0.25);
+            } else if (uDisk > 0.5) {
+              if (uViz > 0.5 && uViz < 1.5) {
+                accum += trans * vec3(ringTight * 1.10 + ringSoft * 0.58) * uExposure;
+              } else if (uViz > 1.5 && uViz < 2.5) {
+                accum += trans * vec3(0.88) * ringTight * 0.50;
+              } else {
+                float dopBias = clamp(0.5 + 0.5 * (LzFwd / max(sqrt(h2), 0.2)), 0.0, 1.0);
+                vec3 coronaCol = mix(planckRGB(3400.0), planckRGB(8400.0), dopBias);
+                accum += trans * coronaCol * (ringTight * 1.65 + ringSoft * 0.22) * uExposure;
+              }
+            }
+          }
+
+          if (!captured && trans > 0.008) {
+            accum += trans * sampleUniverseA(normalize(dir), pShift);
+          }
+
+          gl_FragColor = vec4(encodeOut(accum), 1.0);
+        }
+      `;
+
+      // -----------------------------------------------------------------------
+      // PASS 1: Half-Res Soft-Knee HDR Bright-Pass Extraction + Firefly Clamp
+      // -----------------------------------------------------------------------
+      const FS_BRIGHT = `
+        precision highp float;
+        varying vec2 vUv;
+
+        uniform sampler2D uSceneTex;
+        uniform vec2  uTexelSize;
+        uniform float uThreshold;
+        uniform float uKnee;
+        uniform float uUseSoftHdr;
+        uniform float uViz;
+        uniform float uMetric;
+
+        vec3 readHDR(vec2 uv) {
+          vec3 s = texture2D(uSceneTex, uv).rgb;
+          if (uUseSoftHdr > 0.5) {
+            s = clamp(s, vec3(0.0), vec3(0.96));
+            return s / (vec3(1.0) - s);
+          }
+          return max(s, vec3(0.0));
+        }
+
+        void main() {
+          // 4-tap box downsample for clean anti-aliased bright-pass extraction
+          vec2 o = uTexelSize * 0.5;
+          vec3 c = 0.25 * (
+            readHDR(vUv + vec2(-o.x, -o.y)) +
+            readHDR(vUv + vec2( o.x, -o.y)) +
+            readHDR(vUv + vec2(-o.x,  o.y)) +
+            readHDR(vUv + vec2( o.x,  o.y))
+          );
+
+          // Firefly clamping to eliminate single-pixel star shimmer in bloom
+          float maxCh = max(c.r, max(c.g, c.b));
+          if (maxCh > 10.0) c *= (10.0 / maxCh);
+
+          // In EHT 1.3mm mode, pass full linear synchrotron intensity to build VLBI beam PSF
+          if (uMetric < 0.5 && uViz > 0.5 && uViz < 1.5) {
+            vec3 ehtOut = c;
+            if (uUseSoftHdr > 0.5) ehtOut = clamp(ehtOut / 6.0, vec3(0.0), vec3(1.0));
+            gl_FragColor = vec4(ehtOut, 1.0);
+            return;
+          }
+
+          // Soft-knee luminance threshold (threshold ~ 0.85, knee ~ 0.45)
+          float br = max(c.r, max(c.g, c.b));
+          float rq = clamp(br - uThreshold + uKnee, 0.0, 2.0 * uKnee);
+          rq = (rq * rq) / max(4.0 * uKnee, 1e-4);
+          float weight = max(rq, br - uThreshold) / max(br, 1e-4);
+          vec3 bloom = c * clamp(weight, 0.0, 1.0);
+
+          // Linear scale for 8-bit fallback so Pass 2/3 hardware blur remains strictly linear
+          if (uUseSoftHdr > 0.5) {
+            bloom = clamp(bloom / 6.0, vec3(0.0), vec3(1.0));
+          }
+          gl_FragColor = vec4(bloom, 1.0);
+        }
+      `;
+
+      // -----------------------------------------------------------------------
+      // PASS 2 & 3: Separable 9-Tap Hardware Linear-Sampled Gaussian Blur
+      // -----------------------------------------------------------------------
+      const FS_BLUR = `
+        precision highp float;
+        varying vec2 vUv;
+
+        uniform sampler2D uTex;
+        uniform vec2 uDir; // (spread / w, 0) for Horizontal or (0, spread / h) for Vertical
+
+        void main() {
+          vec3 acc = texture2D(uTex, vUv).rgb * 0.2270270270;
+          vec2 off1 = uDir * 1.3846153846;
+          vec2 off2 = uDir * 3.2307692308;
+          acc += (texture2D(uTex, vUv + off1).rgb + texture2D(uTex, vUv - off1).rgb) * 0.3162162162;
+          acc += (texture2D(uTex, vUv + off2).rgb + texture2D(uTex, vUv - off2).rgb) * 0.0702702703;
+          gl_FragColor = vec4(acc, 1.0);
+        }
+      `;
+
+      // -----------------------------------------------------------------------
+      // PASS 4: Final Composite, EHT VLBI Beam + EVPA, Vignette, ACES & Dither
+      // -----------------------------------------------------------------------
+      const FS_COMPOSITE = `
+        precision highp float;
+        varying vec2 vUv;
+
+        uniform sampler2D uSceneTex;
+        uniform sampler2D uBloomTightTex;
+        uniform sampler2D uBloomWideTex;
+        uniform vec2  uCanvasRes;
+        uniform vec2  uSceneTexel;
+        uniform float uTime;
+        uniform float uMetric;
+        uniform float uViz;
+        uniform float uSpin;
+        uniform float uBloomEnabled;
+        uniform float uBloomIntensity;
+        uniform float uHasWideBloom;
+        uniform float uUseSoftHdr;
+
+        vec3 readSceneHDR(vec2 uv) {
+          vec3 s = texture2D(uSceneTex, uv).rgb;
+          if (uUseSoftHdr > 0.5) {
+            s = clamp(s, vec3(0.0), vec3(0.96));
+            return s / (vec3(1.0) - s);
+          }
+          return max(s, vec3(0.0));
+        }
+
+        vec3 readBloomHDR(sampler2D tex, vec2 uv) {
+          vec3 b = texture2D(tex, uv).rgb;
+          return (uUseSoftHdr > 0.5) ? (b * 6.0) : max(b, vec3(0.0));
+        }
+
+        vec3 ehtColormap(float x) {
+          float v = clamp(x, 0.0, 1.0);
+          vec3 c = mix(vec3(0.0), vec3(0.28, 0.02, 0.0), smoothstep(0.00, 0.18, v));
+          c = mix(c, vec3(0.70, 0.15, 0.0), smoothstep(0.18, 0.42, v));
+          c = mix(c, vec3(0.96, 0.44, 0.02), smoothstep(0.42, 0.66, v));
+          c = mix(c, vec3(1.00, 0.76, 0.18), smoothstep(0.66, 0.86, v));
+          c = mix(c, vec3(1.00, 0.97, 0.82), smoothstep(0.86, 1.00, v));
+          return c;
+        }
+
+        vec3 acesFilmic(vec3 x) {
+          return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+        }
+
+        void main() {
+          vec3 scene = readSceneHDR(vUv);
+
+          // Subtle optical edge vignette
+          vec2 centered = (vUv - 0.5) * 2.0;
+          float vig = clamp(1.0 - dot(centered, centered) * 0.24, 0.42, 1.0);
+
+          // Blue-noise IGN dithering to eliminate dark-sky 8-bit banding
+          float dither = (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
+
+          // Mode 1 (Kerr): Synthetic EHT 1.3mm VLBI 2D Gaussian Beam Blur + EVPA Polarization Ticks
+          if (uMetric < 0.5 && uViz > 0.5 && uViz < 1.5) {
+            vec2 step2 = uSceneTexel * 2.1;
+            float beam =
+              readSceneHDR(vUv).r * 0.22 +
+              (readSceneHDR(vUv + vec2(step2.x, 0.0)).r + readSceneHDR(vUv - vec2(step2.x, 0.0)).r +
+               readSceneHDR(vUv + vec2(0.0, step2.y)).r + readSceneHDR(vUv - vec2(0.0, step2.y)).r) * 0.12 +
+              (readSceneHDR(vUv + step2).r + readSceneHDR(vUv - step2).r +
+               readSceneHDR(vUv + vec2(step2.x, -step2.y)).r + readSceneHDR(vUv + vec2(-step2.x, step2.y)).r) * 0.075;
+
+            float widePsf = readBloomHDR(uBloomTightTex, vUv).r;
+            if (uHasWideBloom > 0.5) {
+              widePsf = mix(widePsf, readBloomHDR(uBloomWideTex, vUv).r, 0.42);
+            }
+            float radio = mix(beam, widePsf, 0.52) * (1.0 + 0.22 * uBloomEnabled * uBloomIntensity);
+            float m = 1.0 - exp(-radio * 1.12);
+            vec3 col = ehtColormap(pow(m, 0.88));
+
+            if (m > 0.11) {
+              vec2 p = (gl_FragCoord.xy - 0.5 * uCanvasRes) / uCanvasRes.y;
+              p.x -= uSpin * 0.030;
+              float r = length(p);
+              float ang = atan(p.y, p.x);
+              float sA = sin(ang * 14.0 - log(max(r, 0.02)) * 12.0 * mix(1.35, 2.35, uSpin) - uTime * 0.18);
+              float sB = sin(r * 92.0 + ang * 4.0);
+              float ticks = smoothstep(0.86, 0.985, sA) * smoothstep(-0.15, 0.55, sB);
+              col = mix(col, vec3(1.0, 0.97, 0.84), ticks * smoothstep(0.11, 0.40, m) * (1.0 - smoothstep(0.46, 0.68, r)) * 0.74);
+            }
+
+            float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+            col += vec3(0.014, 0.005, 0.0) * (grain - 0.5) * smoothstep(0.03, 0.26, m);
+            gl_FragColor = vec4(clamp(col * vig + dither, 0.0, 1.0), 1.0);
+            return;
+          }
+
+          // Mode 2 (Kerr): Redshift g-factor scientific diagnostic (bypass bloom for false-color accuracy)
+          if (uMetric < 0.5 && uViz > 1.5 && uViz < 2.5) {
+            vec3 sci = scene / (vec3(1.0) + max(scene - vec3(0.92), vec3(0.0)) * 0.55);
+            gl_FragColor = vec4(clamp(sci * vig + dither, 0.0, 1.0), 1.0);
+            return;
+          }
+
+          // Combine linear Scene HDR + Optical Bloom (Tight Halo + Wide Cinema Bleed)
+          vec3 hdr = scene;
+          if (uBloomEnabled > 0.5 && uBloomIntensity > 0.001) {
+            vec3 bTight = readBloomHDR(uBloomTightTex, vUv);
+            vec3 bloom = (uHasWideBloom > 0.5)
+              ? (0.52 * bTight + 0.58 * readBloomHDR(uBloomWideTex, vUv))
+              : (0.95 * bTight);
+            // Attenuate bloom slightly in Photon Rings diagnostic mode to preserve crisp n=1/n=2 edges
+            float modeScale = (uMetric < 0.5 && uViz > 2.5) ? 0.48 : 1.0;
+            hdr += bloom * (uBloomIntensity * modeScale);
+          }
+
+          // Mode 3 (Photon Rings): crisp scientific tone curve + subtle dither
+          if (uMetric < 0.5 && uViz > 2.5) {
+            vec3 sciR = hdr / (vec3(1.0) + max(hdr - vec3(0.90), vec3(0.0)) * 0.52);
+            gl_FragColor = vec4(clamp(sciR * vig + dither, 0.0, 1.0), 1.0);
+            return;
+          }
+
+          // Mode 0 (Cinematic HDR) & Wormhole: Optical Vignette -> ACES Filmic -> sRGB Gamma -> Blue-Noise Dither
+          vec3 mapped = acesFilmic(hdr * vig * 0.94);
+          vec3 srgb = pow(max(mapped, vec3(0.0)), vec3(1.0 / 2.2));
+          gl_FragColor = vec4(clamp(srgb + dither, 0.0, 1.0), 1.0);
+        }
+      `;
+
+      function compileShader(gl, type, src) {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, src);
+        gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+          throw new Error(gl.getShaderInfoLog(s) || 'Shader compilation failed');
+        }
+        return s;
+      }
+
+      function linkProgram(gl, vsSrc, fsSrc, uniformNames) {
+        const p = gl.createProgram();
+        gl.attachShader(p, compileShader(gl, gl.VERTEX_SHADER, vsSrc));
+        gl.attachShader(p, compileShader(gl, gl.FRAGMENT_SHADER, fsSrc));
+        gl.linkProgram(p);
+        if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+          throw new Error(gl.getProgramInfoLog(p) || 'Program link failed');
+        }
+        const u = { aPos: gl.getAttribLocation(p, 'aPos') };
+        uniformNames.forEach(n => { u[n] = gl.getUniformLocation(p, n); });
+        return { prog: p, u };
+      }
+
+      // Probe GPU render-target support safely with live checkFramebufferStatus verification
+      function detectBestFboFormat(gl, isWebGL2) {
+        const testCandidate = (internalFormat, format, type, label, softHdr) => {
+          const tex = gl.createTexture();
+          const fbo = gl.createFramebuffer();
+          gl.bindTexture(gl.TEXTURE_2D, tex);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          gl.getError(); // clear prior errors
+          gl.texImage2D(gl.TEXTURE_2D, 0, internalFormat, 16, 16, 0, format, type, null);
+          const err1 = gl.getError();
+          gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+          gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+          const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          gl.bindTexture(gl.TEXTURE_2D, null);
+          gl.deleteFramebuffer(fbo);
+          gl.deleteTexture(tex);
+          if (err1 === gl.NO_ERROR && status === gl.FRAMEBUFFER_COMPLETE) {
+            return { internalFormat, format, type, label, softHdr };
+          }
+          return null;
+        };
+
+        if (isWebGL2) {
+          const extFloat = gl.getExtension('EXT_color_buffer_float');
+          const extHalf = gl.getExtension('EXT_color_buffer_half_float');
+          if (extFloat || extHalf) {
+            const res = testCandidate(gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, 'HDR16F', false);
+            if (res) return res;
+          }
+        } else {
+          const extHF = gl.getExtension('OES_texture_half_float');
+          const extHFLin = gl.getExtension('OES_texture_half_float_linear');
+          gl.getExtension('EXT_color_buffer_half_float');
+          if (extHF && extHFLin) {
+            const res = testCandidate(gl.RGBA, gl.RGBA, extHF.HALF_FLOAT_OES, 'HDR16F', false);
+            if (res) return res;
+          }
+        }
+        // Guaranteed universal fallback: RGBA UNSIGNED_BYTE with Soft-HDR encode/decode
+        return { internalFormat: gl.RGBA, format: gl.RGBA, type: gl.UNSIGNED_BYTE, label: 'SoftHDR8', softHdr: true };
+      }
+
+      function createFBO(gl, w, h, fmt) {
+        const tex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texImage2D(gl.TEXTURE_2D, 0, fmt.internalFormat, w, h, 0, fmt.format, fmt.type, null);
+
+        const fbo = gl.createFramebuffer();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.bindTexture(gl.TEXTURE_2D, null);
+        return { fbo, tex, w, h };
+      }
+
+      function destroyFBO(gl, target) {
+        if (!target) return;
+        if (target.fbo) gl.deleteFramebuffer(target.fbo);
+        if (target.tex) gl.deleteTexture(target.tex);
+      }
+
+      function ensureFBOs(sceneW, sceneH) {
+        const gl = glPipe.gl;
+        const bloomW = Math.max(120, Math.floor(sceneW * 0.5));
+        const bloomH = Math.max(80, Math.floor(sceneH * 0.5));
+        const f = glPipe.fbos;
+
+        if (f.sceneW === sceneW && f.sceneH === sceneH && f.bloomW === bloomW && f.bloomH === bloomH && f.scene) {
+          return;
+        }
+
+        // Cleanly release old GPU textures/framebuffers on resize or quality change
+        destroyFBO(gl, f.scene);
+        destroyFBO(gl, f.bright);
+        destroyFBO(gl, f.ping);
+        destroyFBO(gl, f.pong);
+
+        const fmt = glPipe.fboFormat;
+        f.scene  = createFBO(gl, sceneW, sceneH, fmt);
+        f.bright = createFBO(gl, bloomW, bloomH, fmt);
+        f.ping   = createFBO(gl, bloomW, bloomH, fmt);
+        f.pong   = createFBO(gl, bloomW, bloomH, fmt);
+        f.sceneW = sceneW;
+        f.sceneH = sceneH;
+        f.bloomW = bloomW;
+        f.bloomH = bloomH;
+      }
+
+      function initWebGL() {
+        try {
+          const opts = { antialias: false, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' };
+          let gl = canvas3d.getContext('webgl2', opts);
+          let isWebGL2 = Boolean(gl);
+          if (!gl) {
+            gl = canvas3d.getContext('webgl', opts) || canvas3d.getContext('experimental-webgl', opts);
+            isWebGL2 = false;
+          }
+          if (!gl) throw new Error('WebGL context unavailable');
+
+          glPipe.gl = gl;
+          glPipe.isWebGL2 = isWebGL2;
+          glPipe.fboFormat = detectBestFboFormat(gl, isWebGL2);
+          glPipe.useSoftHdr = glPipe.fboFormat.softHdr;
+          badgeHdrFmt.textContent = glPipe.fboFormat.label;
+
+          const vbo = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+          glPipe.vbo = vbo;
+
+          glPipe.programs.scene = linkProgram(gl, VS_QUAD, FS_SCENE, [
+            'uRes','uTime','uCamPos','uCamRight','uCamUp','uCamFwd',
+            'uMetric','uSpin','uRPlus','uRIsco','uB0','uFlare','uCamL',
+            'uViz','uExposure','uDisk','uJets','uStar','uStarPos','uGrid',
+            'uStreams','uUnivB','uMaxSteps','uFbmOct','uPlungeBeta','uUseSoftHdr'
+          ]);
+
+          glPipe.programs.bright = linkProgram(gl, VS_QUAD, FS_BRIGHT, [
+            'uSceneTex','uTexelSize','uThreshold','uKnee','uUseSoftHdr','uViz','uMetric'
+          ]);
+
+          glPipe.programs.blur = linkProgram(gl, VS_QUAD, FS_BLUR, [
+            'uTex','uDir'
+          ]);
+
+          glPipe.programs.composite = linkProgram(gl, VS_QUAD, FS_COMPOSITE, [
+            'uSceneTex','uBloomTightTex','uBloomWideTex','uCanvasRes','uSceneTexel',
+            'uTime','uMetric','uViz','uSpin','uBloomEnabled','uBloomIntensity',
+            'uHasWideBloom','uUseSoftHdr'
+          ]);
+
+          canvas3d.addEventListener('webglcontextlost', (e) => {
+            e.preventDefault();
+            state.webglReady = false;
+            showToast('WebGL context lost — click Reset or switch to 2D RK4');
+          });
+
+          state.webglReady = true;
+        } catch (err) {
+          state.webglReady = false;
+          state.webglError = err.message;
+          $('webgl-fallback-msg').textContent = `Hardware WebGL could not initialize (${err.message}). Switch to 2D Exact RK4 mode for geodesic tracing.`;
+        }
+      }
+
+      function bindQuad(gl, aPosLoc) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, glPipe.vbo);
+        gl.enableVertexAttribArray(aPosLoc);
+        gl.vertexAttribPointer(aPosLoc, 2, gl.FLOAT, false, 0, 0);
+      }
+
+      function stepFlight(dt) {
+        const fl = state.flight;
+        if (!fl.active) return;
+
+        if (state.metric === 'kerr') {
+          const rPlus = kerrHorizonRg(state.spin);
+          if (!fl.done && state.playing) {
+            const b = Math.sqrt(Math.min(0.999, (2.0 * fl.r) / (fl.r * fl.r + state.spin * state.spin)));
+            fl.beta = Math.min(0.96, b);
+            const dTau = dt * 2.10;
+            const lapse = Math.max(0.04, 1.0 - rPlus / Math.max(fl.r, rPlus * 1.01));
+            fl.tau += dTau;
+            fl.tCoord += dTau / lapse;
+            fl.r -= fl.beta * dTau;
+            if (fl.r <= rPlus * 1.045) {
+              fl.r = rPlus * 1.045;
+              fl.beta = 0.96;
+              fl.done = true;
+              btnPlungeRestart.classList.remove('hidden');
+            }
+          }
+          state.dist = fl.r;
+          state.targetDist = fl.r;
+          const gLocal = Math.sqrt(Math.max(0.02, 1.0 - rPlus / Math.max(fl.r, rPlus * 1.02))) * Math.sqrt(Math.max(0.04, 1.0 - fl.beta * fl.beta));
+          const invG = 1.0 / Math.max(gLocal, 0.02);
+
+          plVal1.textContent = `${(fl.r / 2.0).toFixed(2)} rₛ`;
+          plVal2.textContent = `${fl.tCoord.toFixed(1)} r_g/c`;
+          plVal3.textContent = `${fl.tau.toFixed(2)} r_g/c`;
+          plVal4.textContent = `${fl.beta.toFixed(3)} c`;
+          plVal5.textContent = `${invG.toFixed(2)}×`;
+          plungeStatus.textContent = fl.done ? 'Event Horizon Reached' : (fl.r < 3.3 ? 'Crossing Photon Sphere' : 'Approaching Horizon');
+        } else {
+          if (!fl.done && state.playing) {
+            fl.tau += dt;
+            fl.l -= dt * 2.8;
+            if (fl.l <= -11.0) {
+              fl.l = -11.0;
+              fl.done = true;
+              btnPlungeRestart.classList.remove('hidden');
+            }
+          }
+          state.camL = fl.l;
+          const rA = Math.sqrt(state.b0 * state.b0 + state.flare * state.flare * fl.l * fl.l);
+          plVal1.textContent = `${fl.l >= 0 ? '+' : ''}${fl.l.toFixed(2)} rₛ`;
+          plVal2.textContent = `${rA.toFixed(2)} rₛ`;
+          plVal3.textContent = `${fl.tau.toFixed(1)} s`;
+          plVal4.textContent = Math.abs(fl.l) < 0.25 ? 'Throat l=0' : (fl.l > 0 ? 'Universe A' : 'Universe B');
+          plungeStatus.textContent = fl.done ? 'Emerged in Universe B' : (fl.l < 0 ? 'Inside Universe B' : (fl.l < 1.2 ? 'Crossing Throat l = 0' : 'Approaching Throat'));
+          updateTelemetry();
+        }
+      }
+
+      function render3D(dt) {
+        if (!state.webglReady) return;
+
+        // Orbit companion Star S2
+        if (state.showStar && state.metric === 'kerr') {
+          const aO = 15.0, e = 0.36;
+          const rC = (aO * (1 - e * e)) / (1 + e * Math.cos(state.starAngle));
+          if (state.playing) state.starAngle = (state.starAngle + dt * (0.48 * aO * aO) / (rC * rC)) % (Math.PI * 2);
+          const r = (aO * (1 - e * e)) / (1 + e * Math.cos(state.starAngle));
+          state.starPos = [r * Math.cos(state.starAngle), r * Math.sin(state.starAngle) * Math.sin(0.42), r * Math.sin(state.starAngle) * Math.cos(0.42)];
+        }
+
+        stepFlight(dt);
+
+        if (!state.flight.active && state.playing && state.autoOrbit && !camDrag.active) {
+          state.targetAz += dt * 0.17;
+        }
+        const damp = Math.min(1, dt * 8.5);
+        state.az += (state.targetAz - state.az) * damp;
+        state.tilt += (state.targetTilt - state.tilt) * damp;
+        if (!state.flight.active) {
+          state.dist += (state.targetDist - state.dist) * damp;
+          state.camL = state.dist * 0.34;
+        }
+
+        const gl = glPipe.gl;
+        const w = window.innerWidth, h = window.innerHeight;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        // Quality tier scaling (Perf 0.55x, Balanced 0.78x, High 1.0x)
+        let sceneScale = 0.78, maxSteps = 122.0, fbmOct = 3.0, dualIter = true;
+        if (state.quality === 'perf') {
+          sceneScale = 0.55; maxSteps = 84.0; fbmOct = 2.0; dualIter = false;
+        } else if (state.quality === 'high') {
+          sceneScale = 1.00; maxSteps = 164.0; fbmOct = 4.0; dualIter = true;
+        }
+
+        const dispScale = state.quality === 'high' ? Math.min(dpr, 1.5) : Math.min(dpr, 1.25);
+        const canvasW = Math.max(320, Math.floor(w * dispScale));
+        const canvasH = Math.max(200, Math.floor(h * dispScale));
+        if (canvas3d.width !== canvasW || canvas3d.height !== canvasH) {
+          canvas3d.width = canvasW;
+          canvas3d.height = canvasH;
+        }
+
+        const sceneW = Math.max(240, Math.floor(w * sceneScale));
+        const sceneH = Math.max(160, Math.floor(h * sceneScale));
+        ensureFBOs(sceneW, sceneH);
+
+        const tr = (state.tilt * Math.PI) / 180;
+        const cx = state.dist * Math.cos(tr) * Math.sin(state.az);
+        const cy = state.dist * Math.sin(tr);
+        const cz = state.dist * Math.cos(tr) * Math.cos(state.az);
+        const fL = Math.hypot(cx, cy, cz) || 1;
+        const fwd = [-cx / fL, -cy / fL, -cz / fL];
+        const rL = Math.hypot(-fwd[2], fwd[0]) || 1;
+        const right = [-fwd[2] / rL, 0, fwd[0] / rL];
+        const up = [
+          right[1] * fwd[2] - right[2] * fwd[1],
+          right[2] * fwd[0] - right[0] * fwd[2],
+          right[0] * fwd[1] - right[1] * fwd[0]
+        ];
+
+        const isWh = state.metric === 'wormhole';
+        const softFlag = glPipe.useSoftHdr ? 1.0 : 0.0;
+        const f = glPipe.fbos;
+
+        // ---------------------------------------------------------------------
+        // PASS 0: Volumetric Relativistic Ray-Marching -> fboScene (Linear HDR)
+        // ---------------------------------------------------------------------
+        gl.bindFramebuffer(gl.FRAMEBUFFER, f.scene.fbo);
+        gl.viewport(0, 0, f.sceneW, f.sceneH);
+        const pScene = glPipe.programs.scene;
+        gl.useProgram(pScene.prog);
+        bindQuad(gl, pScene.u.aPos);
+
+        const us = pScene.u;
+        gl.uniform2f(us.uRes, f.sceneW, f.sceneH);
+        gl.uniform1f(us.uTime, state.time);
+        gl.uniform3f(us.uCamPos, cx, cy, cz);
+        gl.uniform3f(us.uCamRight, right[0], right[1], right[2]);
+        gl.uniform3f(us.uCamUp, up[0], up[1], up[2]);
+        gl.uniform3f(us.uCamFwd, fwd[0], fwd[1], fwd[2]);
+        gl.uniform1f(us.uMetric, isWh ? 1.0 : 0.0);
+        gl.uniform1f(us.uSpin, state.spin);
+        gl.uniform1f(us.uRPlus, kerrHorizonRg(state.spin));
+        gl.uniform1f(us.uRIsco, kerrIscoRg(state.spin));
+        gl.uniform1f(us.uB0, state.b0);
+        gl.uniform1f(us.uFlare, state.flare);
+        gl.uniform1f(us.uCamL, state.camL);
+        gl.uniform1f(us.uViz, state.vizMode);
+        gl.uniform1f(us.uExposure, state.exposure);
+        gl.uniform1f(us.uDisk, state.showDisk ? 1.0 : 0.0);
+        gl.uniform1f(us.uJets, state.showJets ? 1.0 : 0.0);
+        gl.uniform1f(us.uStar, state.showStar ? 1.0 : 0.0);
+        gl.uniform3f(us.uStarPos, state.starPos[0], state.starPos[1], state.starPos[2]);
+        gl.uniform1f(us.uGrid, state.showGrid ? 1.0 : 0.0);
+        gl.uniform1f(us.uStreams, state.showStreams ? 1.0 : 0.0);
+        gl.uniform1f(us.uUnivB, state.showUnivB ? 1.0 : 0.0);
+        gl.uniform1f(us.uMaxSteps, maxSteps);
+        gl.uniform1f(us.uFbmOct, fbmOct);
+        gl.uniform1f(us.uPlungeBeta, (state.flight.active && !isWh) ? state.flight.beta : 0.0);
+        gl.uniform1f(us.uUseSoftHdr, softFlag);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+        const isEht = !isWh && state.vizMode === 1;
+        const isRedshift = !isWh && state.vizMode === 2;
+        const runBloom = !isRedshift && (isEht || (state.bloomEnabled && state.bloomIntensity > 0.001));
+
+        // ---------------------------------------------------------------------
+        // PASS 1, 2 & 3: Bright-Pass & Separable 9-Tap Gaussian Ping-Pong Blur
+        // ---------------------------------------------------------------------
+        if (runBloom) {
+          // Pass 1: Bright-Pass & Half-Res Downsample -> f.bright
+          gl.bindFramebuffer(gl.FRAMEBUFFER, f.bright.fbo);
+          gl.viewport(0, 0, f.bloomW, f.bloomH);
+          const pBright = glPipe.programs.bright;
+          gl.useProgram(pBright.prog);
+          bindQuad(gl, pBright.u.aPos);
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, f.scene.tex);
+          gl.uniform1i(pBright.u.uSceneTex, 0);
+          gl.uniform2f(pBright.u.uTexelSize, 1.0 / f.sceneW, 1.0 / f.sceneH);
+          gl.uniform1f(pBright.u.uThreshold, 0.85);
+          gl.uniform1f(pBright.u.uKnee, 0.45);
+          gl.uniform1f(pBright.u.uUseSoftHdr, softFlag);
+          gl.uniform1f(pBright.u.uViz, state.vizMode);
+          gl.uniform1f(pBright.u.uMetric, isWh ? 1.0 : 0.0);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+          const pBlur = glPipe.programs.blur;
+          gl.useProgram(pBlur.prog);
+          bindQuad(gl, pBlur.u.aPos);
+          gl.uniform1i(pBlur.u.uTex, 0);
+
+          const invBW = 1.0 / f.bloomW;
+          const invBH = 1.0 / f.bloomH;
+          const spread1 = dualIter ? 1.05 : 1.35;
+
+          // Pass 2a (Horizontal): f.bright -> f.ping
+          gl.bindFramebuffer(gl.FRAMEBUFFER, f.ping.fbo);
+          gl.bindTexture(gl.TEXTURE_2D, f.bright.tex);
+          gl.uniform2f(pBlur.u.uDir, invBW * spread1, 0.0);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+          // Pass 3a (Vertical): f.ping -> f.pong (Tight Optical Halo)
+          gl.bindFramebuffer(gl.FRAMEBUFFER, f.pong.fbo);
+          gl.bindTexture(gl.TEXTURE_2D, f.ping.tex);
+          gl.uniform2f(pBlur.u.uDir, 0.0, invBH * spread1);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+          // 2nd Wide Ping-Pong Iteration (Balanced / High Quality) -> f.bright (Wide Cinema Bleed)
+          if (dualIter) {
+            const spread2 = 2.15;
+            gl.bindFramebuffer(gl.FRAMEBUFFER, f.ping.fbo);
+            gl.bindTexture(gl.TEXTURE_2D, f.pong.tex);
+            gl.uniform2f(pBlur.u.uDir, invBW * spread2, 0.0);
+            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+            gl.bindFramebuffer(gl.FRAMEBUFFER, f.bright.fbo);
+            gl.bindTexture(gl.TEXTURE_2D, f.ping.tex);
+            gl.uniform2f(pBlur.u.uDir, 0.0, invBH * spread2);
+            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+          }
+        }
+
+        // ---------------------------------------------------------------------
+        // PASS 4: Final Screen Composite, EHT VLBI Beam, ACES Filmic & Dither
+        // ---------------------------------------------------------------------
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, canvasW, canvasH);
+        const pComp = glPipe.programs.composite;
+        gl.useProgram(pComp.prog);
+        bindQuad(gl, pComp.u.aPos);
+
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, f.scene.tex);
+        gl.uniform1i(pComp.u.uSceneTex, 0);
+
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, f.pong.tex);
+        gl.uniform1i(pComp.u.uBloomTightTex, 1);
+
+        gl.activeTexture(gl.TEXTURE2);
+        gl.bindTexture(gl.TEXTURE_2D, dualIter ? f.bright.tex : f.pong.tex);
+        gl.uniform1i(pComp.u.uBloomWideTex, 2);
+
+        gl.uniform2f(pComp.u.uCanvasRes, canvasW, canvasH);
+        gl.uniform2f(pComp.u.uSceneTexel, 1.0 / f.sceneW, 1.0 / f.sceneH);
+        gl.uniform1f(pComp.u.uTime, state.time);
+        gl.uniform1f(pComp.u.uMetric, isWh ? 1.0 : 0.0);
+        gl.uniform1f(pComp.u.uViz, state.vizMode);
+        gl.uniform1f(pComp.u.uSpin, state.spin);
+        gl.uniform1f(pComp.u.uBloomEnabled, state.bloomEnabled ? 1.0 : 0.0);
+        gl.uniform1f(pComp.u.uBloomIntensity, state.bloomIntensity);
+        gl.uniform1f(pComp.u.uHasWideBloom, dualIter ? 1.0 : 0.0);
+        gl.uniform1f(pComp.u.uUseSoftHdr, softFlag);
+
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      }
+
+      /* =======================================================================
+         6. 2D ADAPTIVE RK4 GEODESIC RAY TRACER (SCHWARZSCHILD & MORRIS-THORNE)
+         ======================================================================= */
+      function grAcc2D(x, y, h2) {
+        const r2 = x * x + y * y;
+        const f = -1.5 * h2 / (r2 * r2 * Math.sqrt(r2) + 1e-12);
+        return { ax: f * x, ay: f * y };
+      }
+
+      function traceSchwarzschild2D(x0, y0, dx, dy, withNewt) {
+        const len = Math.hypot(dx, dy) || 1;
+        let vx = dx / len, vy = dy / len;
+        const r0 = Math.hypot(x0, y0);
+        const hRaw = x0 * vy - y0 * vx;
+        const eDen = 1.0 - (hRaw * hRaw) / Math.pow(Math.max(r0, 1.05), 3);
+        if (eDen > 0.12) { const s = 1 / Math.sqrt(eDen); vx *= s; vy *= s; }
+
+        let x = x0, y = y0;
+        const h = x * vy - y * vx, h2 = h * h;
+        const twoE = Math.max(0.05, vx * vx + vy * vy - h2 / Math.pow(Math.max(r0, 1.01), 3));
+        const b = Math.abs(h) / Math.sqrt(twoE);
+        const initAng = Math.atan2(vy, vx);
+        const pts = [{ x, y, s: 0, univB: false }];
+        let arc = 0, minR = r0, captured = false, cumPhi = 0, prevPhi = Math.atan2(y, x);
+
+        for (let i = 0; i < 1250; i++) {
+          const r = Math.hypot(x, y);
+          if (r <= 1.005) { captured = true; minR = 1.0; break; }
+          if (r > 26 && (x * vx + y * vy) > 0 && i > 10) break;
+          if (r < minR) minR = r;
+
+          const dt = Math.min(0.24, Math.max(0.012, 0.042 * (r - 0.55)));
+          const a1 = grAcc2D(x, y, h2);
+          const x2 = x + 0.5 * dt * vx, y2 = y + 0.5 * dt * vy, vx2 = vx + 0.5 * dt * a1.ax, vy2 = vy + 0.5 * dt * a1.ay;
+          const a2 = grAcc2D(x2, y2, h2);
+          const x3 = x + 0.5 * dt * vx2, y3 = y + 0.5 * dt * vy2, vx3 = vx + 0.5 * dt * a2.ax, vy3 = vy + 0.5 * dt * a2.ay;
+          const a3 = grAcc2D(x3, y3, h2);
+          const x4 = x + dt * vx3, y4 = y + dt * vy3, vx4 = vx + dt * a3.ax, vy4 = vy + dt * a3.ay;
+          const a4 = grAcc2D(x4, y4, h2);
+
+          const nx = x + (dt / 6) * (vx + 2 * vx2 + 2 * vx3 + vx4);
+          const ny = y + (dt / 6) * (vy + 2 * vy2 + 2 * vy3 + vy4);
+          vx += (dt / 6) * (a1.ax + 2 * a2.ax + 2 * a3.ax + a4.ax);
+          vy += (dt / 6) * (a1.ay + 2 * a2.ay + 2 * a3.ay + a4.ay);
+          arc += Math.hypot(nx - x, ny - y);
+
+          const phi = Math.atan2(ny, nx);
+          let dP = phi - prevPhi;
+          if (dP > Math.PI) dP -= 2 * Math.PI;
+          if (dP < -Math.PI) dP += 2 * Math.PI;
+          cumPhi += Math.abs(dP);
+          prevPhi = phi;
+          x = nx; y = ny;
+
+          const last = pts[pts.length - 1];
+          if (Math.hypot(x - last.x, y - last.y) > 0.05) pts.push({ x, y, s: arc, univB: false });
+        }
+
+        let rawDef = Math.abs(Math.atan2(vy, vx) - initAng);
+        if (rawDef > Math.PI) rawDef = 2 * Math.PI - rawDef;
+        const extraLoops = Math.max(0, Math.floor((cumPhi - Math.PI * 0.6) / (2 * Math.PI)));
+        const defDeg = captured ? (cumPhi * 180 / Math.PI) : ((rawDef + extraLoops * 2 * Math.PI) * 180 / Math.PI);
+
+        const nearCrit = Math.abs(b - CONST.B_CRIT_RS) < 0.22 || (!captured && defDeg >= 135);
+        const outcome = captured ? (nearCrit && cumPhi > 2.2 ? 'photon' : 'captured') : (nearCrit ? 'photon' : 'deflected');
+
+        let newtPts = null;
+        if (withNewt) {
+          newtPts = [{ x: x0, y: y0 }];
+          let nx = x0, ny = y0, nvx = dx / len, nvy = dy / len;
+          for (let i = 0; i < 520; i++) {
+            const r = Math.hypot(nx, ny);
+            if (r <= 1.005 || (r > 26 && (nx * nvx + ny * nvy) > 0 && i > 10)) break;
+            const dt = Math.min(0.28, Math.max(0.025, 0.055 * r));
+            const nA = (px, py) => { const d = px * px + py * py; const f = -0.5 / (d * Math.sqrt(d) + 1e-12); return [f * px, f * py]; };
+            const [ax1, ay1] = nA(nx, ny);
+            const [ax2, ay2] = nA(nx + 0.5 * dt * nvx, ny + 0.5 * dt * nvy);
+            const [ax3, ay3] = nA(nx + 0.5 * dt * (nvx + 0.5 * dt * ax1), ny + 0.5 * dt * (nvy + 0.5 * dt * ay1));
+            const [ax4, ay4] = nA(nx + dt * (nvx + 0.5 * dt * ax2), ny + dt * (nvy + 0.5 * dt * ay2));
+            nx += dt * (nvx + (dt / 6) * (ax1 + ax2 + ax3));
+            ny += dt * (nvy + (dt / 6) * (ay1 + ay2 + ay3));
+            nvx += (dt / 6) * (ax1 + 2 * ax2 + 2 * ax3 + ax4);
+            nvy += (dt / 6) * (ay1 + 2 * ay2 + 2 * ay3 + ay4);
+            const lp = newtPts[newtPts.length - 1];
+            if (Math.hypot(nx - lp.x, ny - lp.y) > 0.09) newtPts.push({ x: nx, y: ny });
+          }
+        }
+        return { pts, arc, b, minR, captured, defDeg, outcome, newtPts, phase: Math.random() };
+      }
+
+      function traceWormhole2D(x0, y0, dx, dy) {
+        const len = Math.hypot(dx, dy) || 1;
+        const vx = dx / len, vy = dy / len;
+        const b0 = state.b0, b02 = b0 * b0, alpha = state.flare * state.flare;
+        const rInit = Math.max(b0 + 0.05, Math.hypot(x0, y0));
+        let phi = Math.atan2(y0, x0);
+        const rHatX = Math.cos(phi), rHatY = Math.sin(phi);
+        const tHatX = -rHatY, tHatY = rHatX;
+
+        let l = Math.sqrt(Math.max(0.01, (rInit * rInit - b02) / alpha));
+        let vl = vx * rHatX + vy * rHatY;
+        const vPerp = vx * tHatX + vy * tHatY;
+        const L = rInit * vPerp, L2 = L * L;
+
+        const pts = [{ x: rInit * Math.cos(phi), y: rInit * Math.sin(phi), s: 0, univB: false }];
+        let arc = 0, minR = rInit, totalPhi = 0, crossed = false;
+        const whAcc = (lv) => { const r2 = b02 + alpha * lv * lv; return { dl2: (alpha * L2 * lv) / (r2 * r2 + 1e-12), dphi: L / (r2 + 1e-12) }; };
+
+        for (let i = 0; i < 1200; i++) {
+          const rA = Math.sqrt(b02 + alpha * l * l);
+          if (rA < minR) minR = rA;
+          if (Math.abs(l) > 26 && l * vl > 0 && i > 10) break;
+          const dt = Math.min(0.24, Math.max(0.015, 0.042 * Math.max(rA, b0 * 0.5)));
+
+          const k1 = whAcc(l);
+          const l2 = l + 0.5 * dt * vl, vl2 = vl + 0.5 * dt * k1.dl2; const k2 = whAcc(l2);
+          const l3 = l + 0.5 * dt * vl2, vl3 = vl + 0.5 * dt * k2.dl2; const k3 = whAcc(l3);
+          const l4 = l + dt * vl3, vl4 = vl + dt * k3.dl2; const k4 = whAcc(l4);
+
+          const prevL = l;
+          l += (dt / 6) * (vl + 2 * vl2 + 2 * vl3 + vl4);
+          vl += (dt / 6) * (k1.dl2 + 2 * k2.dl2 + 2 * k3.dl2 + k4.dl2);
+          const dPhi = (dt / 6) * (k1.dphi + 2 * k2.dphi + 2 * k3.dphi + k4.dphi);
+          phi += dPhi;
+          totalPhi += Math.abs(dPhi);
+          if (prevL >= 0 && l < 0) crossed = true;
+
+          const rNow = Math.sqrt(b02 + alpha * l * l);
+          const px = rNow * Math.cos(phi), py = rNow * Math.sin(phi);
+          const last = pts[pts.length - 1];
+          const step = Math.hypot(px - last.x, py - last.y);
+          arc += step;
+          if (step > 0.05) pts.push({ x: px, y: py, s: arc, univB: l < 0 });
+        }
+        const defDeg = Math.abs(totalPhi - Math.PI) * 180 / Math.PI;
+        return { pts, arc, b: Math.abs(L), minR, captured: false, defDeg, outcome: crossed ? 'wormhole' : 'deflected', newtPts: null, phase: Math.random() };
+      }
+
+      function traceRay2D(x0, y0, dx, dy) {
+        return state.metric === 'wormhole'
+          ? traceWormhole2D(x0, y0, dx, dy)
+          : traceSchwarzschild2D(x0, y0, dx, dy, state.showNewtonian);
+      }
+
+      function updateProbeCard(ray, title) {
+        if (!ray) return;
+        probeTitle.textContent = title;
+        probeB.textContent = `${ray.b.toFixed(2)} rₛ`;
+        probeDef.textContent = ray.captured ? 'Captured' : `${ray.defDeg.toFixed(1)}°`;
+        probeRmin.textContent = ray.captured ? '≤ 1.00 rₛ' : `${ray.minR.toFixed(2)} rₛ`;
+        probeFate.textContent = ray.outcome === 'wormhole' ? 'Universe B'
+          : (ray.outcome === 'captured' ? 'Captured' : (ray.outcome === 'photon' ? 'Photon Ring' : 'Deflected'));
+      }
+
+      function rebuildRays2D() {
+        const rays = [];
+        const n = Math.max(2, state.rayCount2D);
+        for (let i = 0; i < n; i++) {
+          const y0 = ((i / (n - 1)) * 2 - 1) * 5.6;
+          const r = traceRay2D(-16.5, Math.abs(y0) < 0.02 ? 0.02 : y0, 1, 0);
+          r.phase = (i % 5) * 0.07;
+          rays.push(r);
+        }
+        state.beamRays = rays;
+        if (state.customRays.length) {
+          state.customRays = state.customRays.map(c => Object.assign(traceRay2D(c.x0, c.y0, c.dx, c.dy), { x0: c.x0, y0: c.y0, dx: c.dx, dy: c.dy }));
+        }
+        const yP = state.hoverActive ? state.hoverWorld.y : state.probeImpact2D;
+        state.probeRay = traceRay2D(-16.5, Math.abs(yP) < 0.02 ? 0.02 : yP, 1, 0);
+        updateProbeCard(state.probeRay, state.hoverActive ? 'Live Probe Ray' : `Probe b = ${state.probeImpact2D.toFixed(2)} rₛ`);
+      }
+
+      const stars2D = Array.from({ length: 130 }, () => ({ rx: Math.random(), ry: Math.random(), r: Math.random() * 1.2 + 0.3, a: Math.random() * 0.4 + 0.1 }));
+
+      function get2DTf() {
+        const w = window.innerWidth, h = window.innerHeight;
+        return { w, h, cx: w * 0.5, cy: h * 0.5, sc: Math.min(w, h) * 0.064 };
+      }
+
+      function drawRay2D(ray, tf, hi) {
+        if (state.showNewtonian && ray.newtPts && ray.newtPts.length > 1) {
+          ctx2d.save();
+          ctx2d.setLineDash([5, 5]);
+          ctx2d.strokeStyle = hi ? 'rgba(168,85,247,0.88)' : 'rgba(168,85,247,0.34)';
+          ctx2d.lineWidth = hi ? 1.8 : 1.1;
+          ctx2d.beginPath();
+          ray.newtPts.forEach((p, i) => { const sx = tf.cx + p.x * tf.sc, sy = tf.cy - p.y * tf.sc; i ? ctx2d.lineTo(sx, sy) : ctx2d.moveTo(sx, sy); });
+          ctx2d.stroke();
+          ctx2d.restore();
+        }
+        const pts = ray.pts;
+        if (!pts || pts.length < 2) return;
+
+        const baseCol = (o, a) => o === 'captured' ? `rgba(244,63,94,${a})`
+          : (o === 'photon' ? `rgba(245,158,11,${a})` : (o === 'wormhole' ? `rgba(16,185,129,${a})` : `rgba(56,189,248,${a})`));
+
+        let segStart = 0;
+        while (segStart < pts.length - 1) {
+          const isB = pts[segStart].univB;
+          let segEnd = segStart + 1;
+          while (segEnd < pts.length && pts[segEnd].univB === isB) segEnd++;
+
+          ctx2d.save();
+          if (isB) ctx2d.setLineDash([6, 4]);
+          ctx2d.strokeStyle = isB
+            ? `rgba(16,185,129,${hi ? 0.96 : 0.74})`
+            : baseCol(ray.outcome, hi ? 0.96 : (ray.outcome === 'photon' ? 0.85 : 0.46));
+          ctx2d.lineWidth = hi ? 2.4 : (ray.outcome === 'photon' ? 1.8 : 1.3);
+          ctx2d.beginPath();
+          for (let i = segStart; i < segEnd; i++) {
+            const sx = tf.cx + pts[i].x * tf.sc, sy = tf.cy - pts[i].y * tf.sc;
+            i === segStart ? ctx2d.moveTo(sx, sy) : ctx2d.lineTo(sx, sy);
+          }
+          ctx2d.stroke();
+          ctx2d.restore();
+          segStart = segEnd - 1;
+          if (segEnd >= pts.length) break;
+        }
+
+        const cyc = Math.max(ray.arc + 4, 24);
+        const sPos = (state.time * 7.2 + ray.phase * cyc) % cyc;
+        if (sPos > 0 && sPos < ray.arc) {
+          let lo = 0, hiI = pts.length - 1;
+          while (lo < hiI - 1) { const m = (lo + hiI) >> 1; if (pts[m].s <= sPos) lo = m; else hiI = m; }
+          const p0 = pts[lo], p1 = pts[hiI];
+          const f = (sPos - p0.s) / Math.max(1e-6, p1.s - p0.s);
+          const px = tf.cx + (p0.x + (p1.x - p0.x) * f) * tf.sc;
+          const py = tf.cy - (p0.y + (p1.y - p0.y) * f) * tf.sc;
+          ctx2d.save();
+          ctx2d.fillStyle = '#fff';
+          ctx2d.shadowColor = baseCol(ray.outcome, 1);
+          ctx2d.shadowBlur = 9;
+          ctx2d.beginPath();
+          ctx2d.arc(px, py, hi ? 3.2 : 2.2, 0, Math.PI * 2);
+          ctx2d.fill();
+          ctx2d.restore();
+        }
+      }
+
+      function render2D() {
+        const tf = get2DTf();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const tw = Math.floor(tf.w * dpr), th = Math.floor(tf.h * dpr);
+        if (canvas2d.width !== tw || canvas2d.height !== th) { canvas2d.width = tw; canvas2d.height = th; }
+
+        ctx2d.save();
+        ctx2d.scale(dpr, dpr);
+        ctx2d.fillStyle = '#05070d';
+        ctx2d.fillRect(0, 0, tf.w, tf.h);
+
+        for (let i = 0; i < stars2D.length; i++) {
+          const s = stars2D[i];
+          ctx2d.fillStyle = `rgba(210,228,255,${s.a})`;
+          ctx2d.beginPath(); ctx2d.arc(s.rx * tf.w, s.ry * tf.h, s.r, 0, Math.PI * 2); ctx2d.fill();
+        }
+
+        const isWh = state.metric === 'wormhole';
+        const rings = isWh
+          ? [{ r: state.b0, col: 'rgba(16,185,129,0.85)', lbl: `Throat b₀ = ${state.b0.toFixed(2)} rₛ`, ang: -0.9 }]
+          : [
+              { r: kerrIscoRg(state.spin) / 2.0, col: 'rgba(16,185,129,0.58)', lbl: `r_ISCO ${(kerrIscoRg(state.spin) / 2).toFixed(2)} rₛ`, ang: -0.45 },
+              { r: CONST.B_CRIT_RS, col: 'rgba(245,158,11,0.55)', lbl: 'Shadow b_crit 2.598 rₛ', ang: 0.52 },
+              { r: 1.5, col: 'rgba(251,191,36,0.75)', lbl: 'Photon Sphere 1.50 rₛ', ang: -1.18 },
+              { r: kerrHorizonRg(state.spin) / 2.0, col: 'rgba(244,63,94,0.80)', lbl: `r₊ ${(kerrHorizonRg(state.spin) / 2).toFixed(2)} rₛ`, ang: 2.35 }
+            ];
+
+        rings.forEach(rg => {
+          const rp = rg.r * tf.sc;
+          ctx2d.save();
+          ctx2d.setLineDash([5, 4]);
+          ctx2d.strokeStyle = rg.col;
+          ctx2d.lineWidth = 1.25;
+          ctx2d.beginPath(); ctx2d.arc(tf.cx, tf.cy, rp, 0, Math.PI * 2); ctx2d.stroke();
+          ctx2d.setLineDash([]);
+          ctx2d.font = '500 10.5px Consolas, monospace';
+          ctx2d.fillStyle = rg.col;
+          ctx2d.textAlign = Math.cos(rg.ang) >= 0 ? 'left' : 'right';
+          ctx2d.fillText(rg.lbl, tf.cx + Math.cos(rg.ang) * (rp + 8), tf.cy + Math.sin(rg.ang) * (rp + 8));
+          ctx2d.restore();
+        });
+
+        state.beamRays.forEach(r => drawRay2D(r, tf, false));
+        state.customRays.forEach((r, i) => drawRay2D(r, tf, i === state.customRays.length - 1));
+
+        if (state.drag2D.active && state.drag2D.start && state.drag2D.curr) {
+          const st = state.drag2D.start, cu = state.drag2D.curr;
+          let dx = cu.x - st.x, dy = cu.y - st.y;
+          if (Math.hypot(dx, dy) < 0.2) { dx = 1; dy = 0; }
+          const prevRay = traceRay2D(st.x, st.y, dx, dy);
+          drawRay2D(prevRay, tf, true);
+          updateProbeCard(prevRay, 'Aiming Custom Ray');
+          ctx2d.save();
+          ctx2d.setLineDash([4, 4]); ctx2d.strokeStyle = 'rgba(255,255,255,0.75)';
+          ctx2d.beginPath();
+          ctx2d.moveTo(tf.cx + st.x * tf.sc, tf.cy - st.y * tf.sc);
+          ctx2d.lineTo(tf.cx + cu.x * tf.sc, tf.cy - cu.y * tf.sc);
+          ctx2d.stroke();
+          ctx2d.restore();
+        } else if (state.probeRay) {
+          drawRay2D(state.probeRay, tf, true);
+        }
+
+        const cRad = (isWh ? state.b0 : 1.0) * tf.sc;
+        ctx2d.save();
+        ctx2d.beginPath();
+        ctx2d.arc(tf.cx, tf.cy, cRad, 0, Math.PI * 2);
+        if (isWh) {
+          const g = ctx2d.createRadialGradient(tf.cx, tf.cy, 2, tf.cx, tf.cy, cRad);
+          g.addColorStop(0, 'rgba(16,185,129,0.28)');
+          g.addColorStop(1, 'rgba(16,185,129,0.08)');
+          ctx2d.fillStyle = g; ctx2d.fill();
+          ctx2d.strokeStyle = '#10b981'; ctx2d.lineWidth = 1.8; ctx2d.stroke();
+        } else {
+          ctx2d.fillStyle = '#000'; ctx2d.fill();
+          ctx2d.strokeStyle = 'rgba(245,158,11,0.75)'; ctx2d.lineWidth = 1.6; ctx2d.stroke();
+        }
+        ctx2d.font = '600 10px Consolas, monospace';
+        ctx2d.fillStyle = isWh ? '#6ee7b7' : 'rgba(255,255,255,0.68)';
+        ctx2d.textAlign = 'center'; ctx2d.textBaseline = 'middle';
+        ctx2d.fillText(isWh ? 'Univ B' : 'rₛ', tf.cx, tf.cy);
+        ctx2d.restore();
+        ctx2d.restore();
+      }
+
+      /* =======================================================================
+         7. QUANTITATIVE VALIDATION MINI-PLOT & 45-POINT CSV EXPORTER
+         ======================================================================= */
+      function rk4AsymptoticBH(b) {
+        let x = -75.0, y = b, vx = 1.0, vy = 0.0;
+        const r0 = Math.hypot(x, y), hR = x * vy - y * vx;
+        const ed = 1.0 - (hR * hR) / (r0 * r0 * r0);
+        if (ed > 0.05) { const s = 1 / Math.sqrt(ed); vx *= s; vy *= s; }
+        const h2 = Math.pow(x * vy - y * vx, 2), initA = Math.atan2(vy, vx);
+        let cap = false, cum = 0, prevP = Math.atan2(y, x);
+
+        for (let i = 0; i < 3000; i++) {
+          const r = Math.hypot(x, y);
+          if (r <= 1.002) { cap = true; break; }
+          if (r > 80.0 && (x * vx + y * vy) > 0 && i > 10) break;
+          const dt = Math.min(0.45, Math.max(0.008, 0.035 * (r - 0.55)));
+          const a1 = grAcc2D(x, y, h2);
+          const x2 = x + 0.5 * dt * vx, y2 = y + 0.5 * dt * vy, vx2 = vx + 0.5 * dt * a1.ax, vy2 = vy + 0.5 * dt * a1.ay;
+          const a2 = grAcc2D(x2, y2, h2);
+          const x3 = x + 0.5 * dt * vx2, y3 = y + 0.5 * dt * vy2, vx3 = vx + 0.5 * dt * a2.ax, vy3 = vy + 0.5 * dt * a2.ay;
+          const a3 = grAcc2D(x3, y3, h2);
+          const x4 = x + dt * vx3, y4 = y + dt * vy3, vx4 = vx + dt * a3.ax, vy4 = vy + dt * a3.ay;
+          const a4 = grAcc2D(x4, y4, h2);
+          x += (dt / 6) * (vx + 2 * vx2 + 2 * vx3 + vx4); y += (dt / 6) * (vy + 2 * vy2 + 2 * vy3 + vy4);
+          vx += (dt / 6) * (a1.ax + 2 * a2.ax + 2 * a3.ax + a4.ax); vy += (dt / 6) * (a1.ay + 2 * a2.ay + 2 * a3.ay + a4.ay);
+          const p = Math.atan2(y, x); let dp = p - prevP;
+          if (dp > Math.PI) dp -= 2 * Math.PI; if (dp < -Math.PI) dp += 2 * Math.PI;
+          cum += Math.abs(dp); prevP = p;
+        }
+        let raw = Math.abs(Math.atan2(vy, vx) - initA);
+        if (raw > Math.PI) raw = 2 * Math.PI - raw;
+        const loops = Math.max(0, Math.floor((cum - Math.PI * 0.6) / (2 * Math.PI)));
+        const rad = cap ? NaN : (raw + loops * 2 * Math.PI);
+        return { cap, rad, deg: cap ? NaN : rad * 180 / Math.PI };
+      }
+
+      function rk4AsymptoticWH(b, b0, flare) {
+        const b02 = b0 * b0, alpha = flare * flare, rInit = 75.0, L = b, L2 = b * b;
+        let l = Math.sqrt(Math.max(0.01, (rInit * rInit - b02) / alpha));
+        let vl = -Math.sqrt(Math.max(0, 1.0 - L2 / (rInit * rInit)));
+        let totalPhi = 0, crossed = false;
+        const whA = (lv) => { const r2 = b02 + alpha * lv * lv; return { dl2: (alpha * L2 * lv) / (r2 * r2 + 1e-12), dphi: L / (r2 + 1e-12) }; };
+        for (let i = 0; i < 3000; i++) {
+          const rA = Math.sqrt(b02 + alpha * l * l);
+          if (Math.abs(l) > 80.0 && l * vl > 0 && i > 10) break;
+          const dt = Math.min(0.45, Math.max(0.010, 0.04 * Math.max(rA, b0 * 0.5)));
+          const k1 = whA(l);
+          const l2 = l + 0.5 * dt * vl, vl2 = vl + 0.5 * dt * k1.dl2; const k2 = whA(l2);
+          const l3 = l + 0.5 * dt * vl2, vl3 = vl + 0.5 * dt * k2.dl2; const k3 = whA(l3);
+          const l4 = l + dt * vl3, vl4 = vl + dt * k3.dl2; const k4 = whA(l4);
+          const pL = l;
+          l += (dt / 6) * (vl + 2 * vl2 + 2 * vl3 + vl4);
+          vl += (dt / 6) * (k1.dl2 + 2 * k2.dl2 + 2 * k3.dl2 + k4.dl2);
+          totalPhi += Math.abs((dt / 6) * (k1.dphi + 2 * k2.dphi + 2 * k3.dphi + k4.dphi));
+          if (pL >= 0 && l < 0) crossed = true;
+        }
+        const rad = Math.abs(totalPhi - Math.PI);
+        return { crossed, rad, deg: rad * 180 / Math.PI };
+      }
+
+      function computeValidation() {
+        const isWh = state.metric === 'wormhole';
+        const key = isWh ? `wh_${state.b0.toFixed(2)}_${state.flare.toFixed(2)}` : 'bh';
+        if (state.valCache && state.valCache.key === key) return state.valCache;
+
+        const b10 = rk4AsymptoticBH(10.0);
+        const exc = ((b10.rad - 0.2) / 0.2) * 100;
+        benchRk4.textContent = `${b10.rad.toFixed(4)} rad (${b10.deg.toFixed(2)}°)`;
+        benchExcess.textContent = `+${exc.toFixed(1)}% (${(b10.rad / 0.1).toFixed(2)}× Newt)`;
+
+        const samples = [];
+        if (!isWh) {
+          for (let i = 0; i < 45; i++) {
+            const b = 2.63 + Math.pow(i / 44, 1.75) * (14.0 - 2.63);
+            const r = rk4AsymptoticBH(b);
+            samples.push({ b, rad: r.rad, cap: r.cap });
+          }
+          state.valCache = { key, isWh: false, samples, b10, exc };
+        } else {
+          const b0 = state.b0, bMax = Math.max(10, b0 * 6.5);
+          for (let i = 0; i < 45; i++) {
+            const b = b0 + 0.04 + Math.pow(i / 44, 1.55) * (bMax - b0 - 0.04);
+            const r = rk4AsymptoticWH(b, b0, state.flare);
+            samples.push({ b, rad: r.rad, ellis: (Math.PI / 4) * Math.pow(b0 / b, 2) });
+          }
+          const bRef = rk4AsymptoticWH(4 * b0, b0, state.flare);
+          state.valCache = { key, isWh: true, b0, bMax, samples, bRef, ellisRef: (Math.PI / 4) / 16 };
+        }
+        return state.valCache;
+      }
+
+      function renderValidationPlot() {
+        if (!state.plotsOpen) return;
+        const rect = canvasPlot.parentElement.getBoundingClientRect();
+        const w = Math.max(220, Math.floor(rect.width)), h = Math.max(130, Math.floor(rect.height));
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        if (canvasPlot.width !== Math.floor(w * dpr) || canvasPlot.height !== Math.floor(h * dpr)) {
+          canvasPlot.width = Math.floor(w * dpr); canvasPlot.height = Math.floor(h * dpr);
+        }
+
+        const c = ctxPlot;
+        c.save(); c.scale(dpr, dpr);
+        c.fillStyle = '#04060c'; c.fillRect(0, 0, w, h);
+        const pad = { l: 36, r: 10, t: 14, b: 24 }, pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+
+        c.strokeStyle = 'rgba(255,255,255,0.08)'; c.lineWidth = 1;
+        for (let i = 0; i <= 4; i++) {
+          const gy = pad.t + (i / 4) * ph, gx = pad.l + (i / 4) * pw;
+          c.beginPath(); c.moveTo(pad.l, gy); c.lineTo(pad.l + pw, gy); c.stroke();
+          c.beginPath(); c.moveTo(gx, pad.t); c.lineTo(gx, pad.t + ph); c.stroke();
+        }
+        c.strokeStyle = 'rgba(255,255,255,0.22)';
+        c.beginPath(); c.moveTo(pad.l, pad.t); c.lineTo(pad.l, pad.t + ph); c.lineTo(pad.l + pw, pad.t + ph); c.stroke();
+
+        const isWh = state.metric === 'wormhole';
+        badgePlot.textContent = isWh ? 'Morris–Thorne' : (state.plotTab === 'deflect' ? 'GR RK4' : 'Kerr V_eff');
+
+        const mapX = (v, minV, maxV) => pad.l + ((v - minV) / Math.max(1e-6, maxV - minV)) * pw;
+        const mapY = (v, minV, maxV) => pad.t + ph - ((v - minV) / Math.max(1e-6, maxV - minV)) * ph;
+
+        c.font = '500 9.5px Consolas, monospace';
+        c.fillStyle = '#9ca3af';
+
+        if (state.plotTab === 'deflect') {
+          const val = computeValidation();
+          if (!isWh) {
+            const xMin = 2.0, xMax = 14.0, yMin = 0.0, yMax = 4.2;
+
+            // Shaded shadow capture region (b < b_crit)
+            const xCrit = mapX(CONST.B_CRIT_RS, xMin, xMax);
+            c.fillStyle = 'rgba(244,63,94,0.12)';
+            c.fillRect(pad.l, pad.t, Math.max(0, xCrit - pad.l), ph);
+
+            // Critical shadow asymptote b_crit = 2.598 r_s
+            c.save();
+            c.setLineDash([4, 3]);
+            c.strokeStyle = 'rgba(245,158,11,0.85)';
+            c.beginPath(); c.moveTo(xCrit, pad.t); c.lineTo(xCrit, pad.t + ph); c.stroke();
+            c.restore();
+
+            // Newtonian weak-field Soldner curve: r_s / b
+            c.save();
+            c.setLineDash([4, 4]);
+            c.strokeStyle = '#a855f7';
+            c.lineWidth = 1.4;
+            c.beginPath();
+            for (let i = 0; i <= 60; i++) {
+              const b = CONST.B_CRIT_RS + (i / 60) * (xMax - CONST.B_CRIT_RS);
+              const px = mapX(b, xMin, xMax), py = mapY(Math.min(yMax, 1.0 / b), yMin, yMax);
+              i ? c.lineTo(px, py) : c.moveTo(px, py);
+            }
+            c.stroke();
+            c.restore();
+
+            // Einstein weak-field prediction: 2 r_s / b
+            c.save();
+            c.setLineDash([6, 3]);
+            c.strokeStyle = '#f59e0b';
+            c.lineWidth = 1.6;
+            c.beginPath();
+            for (let i = 0; i <= 60; i++) {
+              const b = CONST.B_CRIT_RS + (i / 60) * (xMax - CONST.B_CRIT_RS);
+              const px = mapX(b, xMin, xMax), py = mapY(Math.min(yMax, 2.0 / b), yMin, yMax);
+              i ? c.lineTo(px, py) : c.moveTo(px, py);
+            }
+            c.stroke();
+            c.restore();
+
+            // Exact Numerical RK4 GR Deflection Curve
+            c.strokeStyle = '#38bdf8';
+            c.lineWidth = 2.1;
+            c.beginPath();
+            let started = false;
+            val.samples.forEach(pt => {
+              if (pt.cap || !isFinite(pt.rad)) return;
+              const px = mapX(pt.b, xMin, xMax), py = mapY(Math.min(yMax, pt.rad), yMin, yMax);
+              if (!started) { c.moveTo(px, py); started = true; } else c.lineTo(px, py);
+            });
+            c.stroke();
+
+            // Axis labels
+            c.fillStyle = '#9ca3af';
+            c.textAlign = 'center';
+            c.fillText('Impact Parameter b / rₛ', pad.l + pw * 0.5, h - 5);
+            c.fillText('2.6', xCrit, pad.t + ph + 11);
+            c.fillText('8', mapX(8, xMin, xMax), pad.t + ph + 11);
+            c.fillText('14', mapX(14, xMin, xMax), pad.t + ph + 11);
+            c.textAlign = 'right';
+            c.fillText('4.0', pad.l - 4, pad.t + 6);
+            c.fillText('2.0', pad.l - 4, mapY(2.0, yMin, yMax) + 3);
+            c.fillText('0', pad.l - 4, pad.t + ph + 3);
+
+            plotReadout.innerHTML =
+              `At <b>b = 10 rₛ</b>: Exact RK4 = <b class="c-cyan">${val.b10.rad.toFixed(4)} rad</b> (${val.b10.deg.toFixed(2)}°) vs Einstein 2rₛ/b = <b class="c-amber">0.2000 rad</b> (+${val.exc.toFixed(1)}% strong-field excess).`;
+            plotLegend.innerHTML =
+              `<span><i class="swatch" style="background:#38bdf8"></i>Exact RK4</span>` +
+              `<span><i class="swatch dashed" style="border-color:#f59e0b"></i>Einstein 2rₛ/b</span>` +
+              `<span><i class="swatch dashed" style="border-color:#a855f7"></i>Newton rₛ/b</span>`;
+          } else {
+            const b0 = val.b0, xMin = 0, xMax = val.bMax, yMin = 0, yMax = 3.2;
+            const xB0 = mapX(b0, xMin, xMax);
+
+            // Throat-crossing zone (b < b_0 -> Universe B)
+            c.fillStyle = 'rgba(16,185,129,0.14)';
+            c.fillRect(pad.l, pad.t, Math.max(0, xB0 - pad.l), ph);
+            c.save();
+            c.setLineDash([4, 3]);
+            c.strokeStyle = '#10b981';
+            c.beginPath(); c.moveTo(xB0, pad.t); c.lineTo(xB0, pad.t + ph); c.stroke();
+            c.restore();
+
+            // Ellis Weak-Field Approximation: (pi/4)*(b0/b)^2
+            c.save();
+            c.setLineDash([5, 3]);
+            c.strokeStyle = '#f59e0b';
+            c.lineWidth = 1.5;
+            c.beginPath();
+            val.samples.forEach((pt, i) => {
+              const px = mapX(pt.b, xMin, xMax), py = mapY(Math.min(yMax, pt.ellis), yMin, yMax);
+              i ? c.lineTo(px, py) : c.moveTo(px, py);
+            });
+            c.stroke();
+            c.restore();
+
+            // Exact Morris-Thorne RK4 Scattering
+            c.strokeStyle = '#10b981';
+            c.lineWidth = 2.1;
+            c.beginPath();
+            val.samples.forEach((pt, i) => {
+              const px = mapX(pt.b, xMin, xMax), py = mapY(Math.min(yMax, pt.rad), yMin, yMax);
+              i ? c.lineTo(px, py) : c.moveTo(px, py);
+            });
+            c.stroke();
+
+            c.fillStyle = '#9ca3af';
+            c.textAlign = 'center';
+            c.fillText('Impact Parameter b / rₛ (shaded: crosses throat to Univ B)', pad.l + pw * 0.5, h - 5);
+            c.textAlign = 'right';
+            c.fillText('3.0', pad.l - 4, pad.t + 6);
+            c.fillText('0', pad.l - 4, pad.t + ph + 3);
+
+            plotReadout.innerHTML =
+              `At <b>b = 4 b₀</b>: RK4 = <b class="c-emerald">${val.bRef.rad.toFixed(4)} rad</b> vs Ellis (π/4)(b₀/b)² = <b class="c-amber">${val.ellisRef.toFixed(4)} rad</b>. Rays with b &lt; ${b0.toFixed(2)} rₛ enter Universe B.`;
+            plotLegend.innerHTML =
+              `<span><i class="swatch" style="background:#10b981"></i>Morris–Thorne RK4</span>` +
+              `<span><i class="swatch dashed" style="border-color:#f59e0b"></i>Ellis Weak-Field</span>`;
+          }
+        } else {
+          // Tab 2: Effective Potential V_eff
+          if (!isWh) {
+            const a = state.spin;
+            const rPlus = kerrHorizonRg(a), rPh = kerrPhotonRg(a), rIsco = kerrIscoRg(a);
+            const xMin = 1.0, xMax = 10.0;
+            const vPeak = Math.max(0.05, kerrNullVeff(rPh, a));
+            const yMin = 0, yMax = vPeak * 1.18;
+
+            // Shaded interior r < r_+
+            const xH = mapX(rPlus, xMin, xMax);
+            c.fillStyle = 'rgba(244,63,94,0.16)';
+            c.fillRect(pad.l, pad.t, Math.max(0, xH - pad.l), ph);
+
+            // Potential Curve V_eff(r) = 1 / b_+^2(r)
+            c.strokeStyle = '#38bdf8';
+            c.lineWidth = 2.1;
+            c.beginPath();
+            let started = false;
+            for (let i = 0; i <= 120; i++) {
+              const r = rPlus + 0.015 + (i / 120) * (xMax - rPlus - 0.015);
+              const v = kerrNullVeff(r, a);
+              const px = mapX(r, xMin, xMax), py = mapY(Math.min(yMax, v), yMin, yMax);
+              if (!started) { c.moveTo(px, py); started = true; } else c.lineTo(px, py);
+            }
+            c.stroke();
+
+            // Live markers: r_+, r_ph, r_ISCO
+            const marks = [
+              { r: rPlus, col: '#f43f5e', lbl: 'r₊' },
+              { r: rPh,   col: '#f59e0b', lbl: 'r_ph' },
+              { r: rIsco, col: '#10b981', lbl: 'ISCO' }
+            ];
+            marks.forEach(m => {
+              if (m.r < xMin || m.r > xMax) return;
+              const mx = mapX(m.r, xMin, xMax);
+              c.save();
+              c.setLineDash([3, 3]);
+              c.strokeStyle = m.col;
+              c.beginPath(); c.moveTo(mx, pad.t); c.lineTo(mx, pad.t + ph); c.stroke();
+              c.fillStyle = m.col;
+              c.textAlign = 'center';
+              c.fillText(m.lbl, mx, pad.t + 10);
+              c.restore();
+            });
+
+            c.fillStyle = '#9ca3af';
+            c.textAlign = 'center';
+            c.fillText('Boyer–Lindquist Radius r / r_g', pad.l + pw * 0.5, h - 5);
+            c.fillText('2', mapX(2, xMin, xMax), pad.t + ph + 11);
+            c.fillText('6', mapX(6, xMin, xMax), pad.t + ph + 11);
+            c.fillText('10', mapX(10, xMin, xMax), pad.t + ph + 11);
+
+            plotReadout.innerHTML =
+              `Kerr a* = <b>${a.toFixed(3)}</b>: Barrier peaks at <b class="c-amber">r_ph = ${rPh.toFixed(2)} r_g</b> (${(rPh / 2).toFixed(3)} rₛ), horizon <b class="c-crimson">r₊ = ${rPlus.toFixed(2)} r_g</b>, <b class="c-emerald">ISCO = ${rIsco.toFixed(2)} r_g</b>.`;
+            plotLegend.innerHTML =
+              `<span><i class="swatch" style="background:#38bdf8"></i>V_eff(r) = 1/b₊²</span>` +
+              `<span><i class="swatch" style="background:#f59e0b"></i>Unstable r_ph</span>` +
+              `<span><i class="swatch" style="background:#10b981"></i>Prograde ISCO</span>`;
+          } else {
+            const b0 = state.b0, alpha = state.flare * state.flare;
+            const xMin = -5.0, xMax = 5.0, yMin = 0, yMax = (1.0 / (b0 * b0)) * 1.18;
+
+            // Throat peak line at l = 0
+            const x0 = mapX(0, xMin, xMax);
+            c.save();
+            c.setLineDash([4, 3]);
+            c.strokeStyle = '#10b981';
+            c.beginPath(); c.moveTo(x0, pad.t); c.lineTo(x0, pad.t + ph); c.stroke();
+            c.restore();
+
+            c.strokeStyle = '#10b981';
+            c.lineWidth = 2.1;
+            c.beginPath();
+            for (let i = 0; i <= 100; i++) {
+              const l = xMin + (i / 100) * (xMax - xMin);
+              const v = 1.0 / (b0 * b0 + alpha * l * l);
+              const px = mapX(l, xMin, xMax), py = mapY(v, yMin, yMax);
+              i ? c.lineTo(px, py) : c.moveTo(px, py);
+            }
+            c.stroke();
+
+            c.fillStyle = '#9ca3af';
+            c.textAlign = 'center';
+            c.fillText('Proper Radial Coordinate l / rₛ (Univ B ← 0 → Univ A)', pad.l + pw * 0.5, h - 5);
+
+            plotReadout.innerHTML =
+              `Morris–Thorne barrier <b>V_eff(l)/L² = 1/(b₀² + αl²)</b> peaks at throat <b>l = 0</b> with height <b class="c-emerald">${(1 / (b0 * b0)).toFixed(3)} rₛ⁻²</b>.`;
+            plotLegend.innerHTML =
+              `<span><i class="swatch" style="background:#10b981"></i>V_eff(l) / L²</span>` +
+              `<span><i class="swatch dashed" style="border-color:#10b981"></i>Throat l = 0</span>`;
+          }
+        }
+        c.restore();
+      }
+
+      function exportValidationCsv() {
+        try {
+          const val = computeValidation();
+          let lines;
+          if (!val.isWh) {
+            lines = ['b_over_rs,rk4_deflection_rad,rk4_deflection_deg,einstein_weak_rad,newtonian_rad,ratio_rk4_over_einstein'];
+            val.samples.forEach(s => {
+              const ein = 2.0 / s.b;
+              const newt = 1.0 / s.b;
+              const deg = isFinite(s.rad) ? (s.rad * 180 / Math.PI) : NaN;
+              const ratio = isFinite(s.rad) ? (s.rad / ein) : NaN;
+              lines.push(`${s.b.toFixed(5)},${isFinite(s.rad) ? s.rad.toFixed(6) : 'CAPTURED'},${isFinite(deg) ? deg.toFixed(4) : 'CAPTURED'},${ein.toFixed(6)},${newt.toFixed(6)},${isFinite(ratio) ? ratio.toFixed(5) : ''}`);
+            });
+          } else {
+            lines = ['b_over_rs,b0_over_rs,flaring,rk4_deflection_rad,rk4_deflection_deg,ellis_weak_rad'];
+            val.samples.forEach(s => {
+              lines.push(`${s.b.toFixed(5)},${val.b0.toFixed(3)},${state.flare.toFixed(3)},${s.rad.toFixed(6)},${(s.rad * 180 / Math.PI).toFixed(4)},${s.ellis.toFixed(6)}`);
+            });
+          }
+          const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = val.isWh ? 'horizon_wormhole_rk4_validation.csv' : 'horizon_rk4_validation.csv';
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          showToast(`Exported 45-point validation CSV (${a.download})`);
+        } catch (err) {
+          showToast('CSV export failed in this browser');
+        }
+      }
+
+      /* =======================================================================
+         8. 5-STEP GUIDED STORY TOUR & SMOOTH PARAMETER INTERPOLATION
+         ======================================================================= */
+      const TOUR_STEPS = [
+        {
+          heading: '1783 — Dark Stars (Newton vs General Relativity)',
+          caption: 'Michell & Laplace imagined light slowed by Newtonian gravity (dashed violet). Einstein’s exact RK4 null geodesics (cyan) bend light twice as strongly and create an unstable photon capture sphere at 1.5 rₛ.',
+          apply() {
+            switchMetric('kerr', true);
+            applyPreset('schwarzschild', true);
+            state.showNewtonian = true;
+            toggleNewtonian.checked = true;
+            switchMode('2d');
+            rebuildRays2D();
+          }
+        },
+        {
+          heading: '1916 — Schwarzschild Photon Sphere & Einstein Ring',
+          caption: 'For a non-spinning black hole (a* = 0), spacetime curvature warps background starlight and the orbiting companion Star S2 into a symmetric 2.598 rₛ shadow framed by a razor-sharp photon ring.',
+          apply() {
+            switchMetric('kerr', true);
+            applyPreset('schwarzschild', true);
+            switchMode('3d');
+            setVizMode(0);
+            state.showDisk = true; toggleDisk.checked = true;
+            state.showStar = true; toggleStar.checked = true;
+            state.showJets = false; toggleJets.checked = false;
+            startTween({ spin: 0.0, tilt: 10, dist: 25.5, az: 0.45 });
+          }
+        },
+        {
+          heading: '1963 — Kerr Frame-Dragging & Relativistic Jets',
+          caption: 'Near the Thorne spin limit (a* = 0.998), Lense–Thirring frame-dragging pulls the ISCO inward to 0.62 rₛ, flattens the prograde shadow edge into a D-shape, and powers Blandford–Znajek polar jets.',
+          apply() {
+            switchMetric('kerr', true);
+            applyPreset('extremal', true);
+            switchMode('3d');
+            setVizMode(0);
+            state.showDisk = true; toggleDisk.checked = true;
+            state.showJets = true; toggleJets.checked = true;
+            state.showStar = false; toggleStar.checked = false;
+            startTween({ spin: 0.998, tilt: 8, dist: 23.5, az: 0.15 });
+          }
+        },
+        {
+          heading: '2019–2026 — Event Horizon Telescope 1.3mm & Polarization',
+          caption: 'Convolving M87* synchrotron emission with a synthetic VLBI beam reproduces the iconic asymmetric bright ring and swirling magnetic EVPA polarization ticks imaged at 230 GHz.',
+          apply() {
+            switchMetric('kerr', true);
+            applyPreset('m87', true);
+            switchMode('3d');
+            setVizMode(1);
+            state.showDisk = true; toggleDisk.checked = true;
+            state.showJets = true; toggleJets.checked = true;
+            startTween({ spin: 0.900, tilt: 17, dist: 24.0, az: 0.30 });
+          }
+        },
+        {
+          heading: 'Morris–Thorne / Ellis Traversable Wormhole',
+          caption: 'Swapping the metric replaces the event horizon with a smooth throat at l = 0. Photons with b < b₀ cross directly into Universe B, creating double-sided Einstein rings and glowing refractive caustics.',
+          apply() {
+            switchMetric('wormhole', true);
+            switchMode('3d');
+            state.showStreams = true; toggleStreams.checked = true;
+            state.showUnivB = true; toggleUnivB.checked = true;
+            startTween({ tilt: 13, dist: 24.5, az: 0.20 });
+          }
+        }
+      ];
+
+      function startTween(targets) {
+        state.tween = {
+          t: 0,
+          dur: 0.65,
+          from: { spin: state.spin, tilt: state.targetTilt, dist: state.targetDist, az: state.targetAz },
+          to: {
+            spin: targets.spin !== undefined ? targets.spin : state.spin,
+            tilt: targets.tilt !== undefined ? targets.tilt : state.targetTilt,
+            dist: targets.dist !== undefined ? targets.dist : state.targetDist,
+            az:   targets.az   !== undefined ? targets.az   : state.targetAz
+          }
+        };
+      }
+
+      function stepTween(dt) {
+        if (!state.tween) return;
+        const tw = state.tween;
+        tw.t = Math.min(1, tw.t + dt / tw.dur);
+        const e = 1 - Math.pow(1 - tw.t, 3); // cubic ease-out
+
+        state.spin = tw.from.spin + (tw.to.spin - tw.from.spin) * e;
+        state.targetTilt = tw.from.tilt + (tw.to.tilt - tw.from.tilt) * e;
+        state.targetDist = tw.from.dist + (tw.to.dist - tw.from.dist) * e;
+        state.targetAz = tw.from.az + (tw.to.az - tw.from.az) * e;
+
+        sliderSpin.value = state.spin.toFixed(3);
+        valSpin.textContent = state.spin.toFixed(3);
+        updateTelemetry();
+        if (state.plotsOpen && state.plotTab === 'veff') renderValidationPlot();
+
+        if (tw.t >= 1) state.tween = null;
+      }
+
+      function goToTourStep(idx) {
+        const clamped = ((idx % TOUR_STEPS.length) + TOUR_STEPS.length) % TOUR_STEPS.length;
+        state.tourStep = clamped;
+        const step = TOUR_STEPS[clamped];
+
+        if (state.flight.active) exitFlight();
+        step.apply();
+
+        tourStepBadge.textContent = `${clamped + 1} / ${TOUR_STEPS.length}`;
+        tourHeading.textContent = step.heading;
+        tourCaption.textContent = step.caption;
+        document.querySelectorAll('.tour-dot').forEach(dot => {
+          dot.classList.toggle('active', parseInt(dot.dataset.step, 10) === clamped);
+        });
+      }
+
+      function setTourOpen(open) {
+        state.tourOpen = open;
+        tourBar.classList.toggle('hidden', !open);
+        cmdTour.classList.toggle('active', open);
+        if (open) {
+          if (state.flight.active) exitFlight();
+          if (isNarrowMobile && !controlPanel.classList.contains('collapsed')) {
+            controlPanel.classList.add('collapsed');
+            btnControls.classList.remove('active');
+          }
+          goToTourStep(state.tourStep);
+        }
+      }
+
+      /* =======================================================================
+         9. FLIGHT MODES (PLUNGE INTO HORIZON & TRAVERSE WORMHOLE THROAT)
+         ======================================================================= */
+      function startFlight() {
+        if (state.mode !== '3d') switchMode('3d');
+        if (state.tourOpen) setTourOpen(false);
+
+        const fl = state.flight;
+        if (!fl.active) {
+          fl.savedDist = state.targetDist;
+          fl.savedTilt = state.targetTilt;
+          fl.savedAuto = state.autoOrbit;
+        }
+        fl.active = true;
+        fl.done = false;
+        fl.tCoord = 0;
+        fl.tau = 0;
+        state.playing = true;
+        cmdPlay.textContent = '⏸ Pause';
+        state.autoOrbit = false;
+        btnPlungeRestart.classList.add('hidden');
+        plungeHud.classList.remove('hidden');
+
+        if (state.metric === 'kerr') {
+          fl.r = 16.0;
+          fl.beta = Math.sqrt(2.0 / 16.0);
+          state.targetTilt = 7.0;
+          plungeTitle.textContent = 'RADIAL FREEFALL TELEMETRY';
+          plungeTitle.className = 'mono c-crimson';
+          plLbl1.textContent = 'Radius r / rₛ';
+          plLbl2.textContent = 'Coord Time t';
+          plLbl3.textContent = 'Proper Time τ';
+          plLbl4.textContent = 'Speed β = v/c';
+          plCell5.classList.remove('hidden');
+        } else {
+          fl.l = 8.0;
+          state.camL = 8.0;
+          state.targetTilt = 5.0;
+          plungeTitle.textContent = 'WORMHOLE THROAT TRAVERSAL';
+          plungeTitle.className = 'mono c-emerald';
+          plLbl1.textContent = 'Proper Coord l';
+          plLbl2.textContent = 'Areal Radius r(l)';
+          plLbl3.textContent = 'Flight Time τ';
+          plLbl4.textContent = 'Asymptotic Sheet';
+          plCell5.classList.add('hidden');
+        }
+        syncVisibility();
+      }
+
+      function exitFlight() {
+        const fl = state.flight;
+        fl.active = false;
+        fl.done = false;
+        fl.beta = 0;
+        state.targetDist = fl.savedDist || 25.0;
+        state.targetTilt = fl.savedTilt || 11.0;
+        state.autoOrbit = fl.savedAuto !== undefined ? fl.savedAuto : true;
+        state.camL = state.targetDist * 0.34;
+        plungeHud.classList.add('hidden');
+        syncVisibility();
+        updateTelemetry();
+      }
+
+      /* =======================================================================
+         10. INTERACTION HANDLERS (3D ORBIT + PINCH ZOOM, 2D LAUNCHER, SNAPSHOT)
+         ======================================================================= */
+      const camDrag = { active: false, pointerId: null, lastX: 0, lastY: 0, pinching: false, pinchDist: 0 };
+
+      canvas3d.addEventListener('pointerdown', (e) => {
+        if (state.mode !== '3d' || camDrag.pinching) return;
+        camDrag.active = true;
+        camDrag.pointerId = e.pointerId;
+        camDrag.lastX = e.clientX;
+        camDrag.lastY = e.clientY;
+        state.tween = null;
+        try { canvas3d.setPointerCapture(e.pointerId); } catch (_) {}
+      });
+
+      canvas3d.addEventListener('pointermove', (e) => {
+        if (!camDrag.active || camDrag.pinching || e.pointerId !== camDrag.pointerId || state.mode !== '3d') return;
+        const dx = e.clientX - camDrag.lastX;
+        const dy = e.clientY - camDrag.lastY;
+        camDrag.lastX = e.clientX;
+        camDrag.lastY = e.clientY;
+        state.targetAz -= dx * 0.0068;
+        state.targetTilt = Math.max(-78, Math.min(78, state.targetTilt + dy * 0.28));
+      });
+
+      function endCamDrag(e) {
+        if (e && camDrag.pointerId !== null && e.pointerId !== camDrag.pointerId) return;
+        camDrag.active = false;
+        camDrag.pointerId = null;
+        if (e) { try { canvas3d.releasePointerCapture(e.pointerId); } catch (_) {} }
+      }
+      canvas3d.addEventListener('pointerup', endCamDrag);
+      canvas3d.addEventListener('pointercancel', endCamDrag);
+
+      canvas3d.addEventListener('wheel', (e) => {
+        if (state.mode !== '3d' || state.flight.active) return;
+        e.preventDefault();
+        state.tween = null;
+        state.targetDist = Math.max(11.0, Math.min(46.0, state.targetDist + e.deltaY * 0.015));
+      }, { passive: false });
+
+      // Cleanly isolate 2-finger pinch zoom from 1-finger orbit drag
+      canvas3d.addEventListener('touchstart', (e) => {
+        if (e.touches.length >= 2) {
+          camDrag.pinching = true;
+          camDrag.active = false;
+          camDrag.pinchDist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+        }
+      }, { passive: true });
+
+      canvas3d.addEventListener('touchmove', (e) => {
+        if (e.touches.length === 2 && state.mode === '3d' && !state.flight.active) {
+          const d = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+          const delta = camDrag.pinchDist - d;
+          camDrag.pinchDist = d;
+          state.tween = null;
+          state.targetDist = Math.max(11.0, Math.min(46.0, state.targetDist + delta * 0.06));
+        }
+      }, { passive: true });
+
+      canvas3d.addEventListener('touchend', (e) => {
+        if (e.touches.length < 2) camDrag.pinching = false;
+      }, { passive: true });
+
+      // 2D RK4 Pointer Handlers
+      function screenToWorld2D(sx, sy) {
+        const tf = get2DTf();
+        return { x: (sx - tf.cx) / tf.sc, y: -(sy - tf.cy) / tf.sc };
+      }
+
+      canvas2d.addEventListener('pointerdown', (e) => {
+        if (state.mode !== '2d') return;
+        const wp = screenToWorld2D(e.clientX, e.clientY);
+        const minR = state.metric === 'wormhole' ? state.b0 * 1.04 : 1.05;
+        if (state.launcherOn) {
+          if (Math.hypot(wp.x, wp.y) <= minR) return;
+          state.drag2D.active = true;
+          state.drag2D.start = wp;
+          state.drag2D.curr = { x: wp.x + 1.0, y: wp.y };
+          try { canvas2d.setPointerCapture(e.pointerId); } catch (_) {}
+        } else {
+          state.hoverActive = true;
+          state.hoverWorld = wp;
+          state.probeRay = traceRay2D(-16.5, Math.abs(wp.y) < 0.02 ? 0.02 : wp.y, 1, 0);
+          updateProbeCard(state.probeRay, 'Live Probe Ray');
+        }
+      });
+
+      canvas2d.addEventListener('pointermove', (e) => {
+        if (state.mode !== '2d') return;
+        const wp = screenToWorld2D(e.clientX, e.clientY);
+        if (state.drag2D.active) {
+          state.drag2D.curr = wp;
+        } else {
+          state.hoverActive = true;
+          state.hoverWorld = wp;
+          state.probeRay = traceRay2D(-16.5, Math.abs(wp.y) < 0.02 ? 0.02 : wp.y, 1, 0);
+          updateProbeCard(state.probeRay, 'Live Probe Ray');
+        }
+      });
+
+      canvas2d.addEventListener('pointerup', (e) => {
+        if (!state.drag2D.active) return;
+        const st = state.drag2D.start, cu = state.drag2D.curr;
+        let dx = cu.x - st.x, dy = cu.y - st.y;
+        if (Math.hypot(dx, dy) < 0.2) { dx = 1; dy = 0; }
+        const ray = traceRay2D(st.x, st.y, dx, dy);
+        ray.x0 = st.x; ray.y0 = st.y; ray.dx = dx; ray.dy = dy;
+        state.customRays.push(ray);
+        if (state.customRays.length > 26) state.customRays.shift();
+        updateProbeCard(ray, 'Launched Custom Ray');
+        state.drag2D.active = false;
+        try { canvas2d.releasePointerCapture(e.pointerId); } catch (_) {}
+      });
+
+      canvas2d.addEventListener('pointerleave', () => {
+        if (!state.drag2D.active) {
+          state.hoverActive = false;
+          state.probeRay = traceRay2D(-16.5, state.probeImpact2D, 1, 0);
+          updateProbeCard(state.probeRay, `Probe b = ${state.probeImpact2D.toFixed(2)} rₛ`);
+        }
+      });
+
+      // Instant Crisp Bloomed PNG Snapshot
+      function captureSnapshot() {
+        try {
+          let targetCanvas;
+          if (state.mode === '3d') {
+            if (!state.webglReady) { showToast('WebGL unavailable for snapshot'); return; }
+            render3D(0);
+            targetCanvas = canvas3d;
+          } else {
+            render2D();
+            targetCanvas = canvas2d;
+          }
+          const url = targetCanvas.toDataURL('image/png');
+          const link = document.createElement('a');
+          const tag = state.metric === 'wormhole'
+            ? `wormhole_b${state.b0.toFixed(2)}`
+            : `${state.presetKey}_a${state.spin.toFixed(2)}`;
+          link.download = `horizon_v4_${state.mode}_${tag}.png`;
+          link.href = url;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          showToast(`Snapshot saved (${link.download})`);
+        } catch (err) {
+          showToast('Snapshot export blocked by browser');
+        }
+      }
+
+      /* =======================================================================
+         11. STATE SWITCHERS & COMPLETE UI EVENT WIRING
+         ======================================================================= */
+      function switchMode(newMode) {
+        if (newMode === '2d' && state.flight.active) exitFlight();
+        state.mode = newMode;
+        if (newMode === '2d') rebuildRays2D();
+        syncVisibility();
+      }
+
+      function switchMetric(newMetric, silent) {
+        if (state.flight.active) exitFlight();
+        state.metric = newMetric;
+        if (newMetric === 'wormhole') {
+          state.presetKey = 'ellis';
+          selectPreset.value = 'ellis';
+        } else if (state.presetKey === 'ellis') {
+          state.presetKey = 'm87';
+          selectPreset.value = 'm87';
+        }
+        syncVisibility();
+        updateTelemetry();
+        if (state.mode === '2d') rebuildRays2D();
+        if (state.plotsOpen) renderValidationPlot();
+        if (!silent) showToast(newMetric === 'wormhole' ? 'Morris–Thorne Wormhole Metric Active' : 'Kerr Black Hole Metric Active');
+      }
+
+      function applyPreset(key, silent) {
+        const p = PRESETS[key];
+        if (!p) return;
+        if (state.flight.active) exitFlight();
+        state.presetKey = key;
+        selectPreset.value = key;
+        state.metric = p.metric;
+        state.spin = p.spin;
+        sliderSpin.value = p.spin.toFixed(3);
+        valSpin.textContent = p.spin.toFixed(3);
+        state.showDisk = p.disk; toggleDisk.checked = p.disk;
+        state.showJets = p.jets; toggleJets.checked = p.jets;
+        state.showStar = p.star; toggleStar.checked = p.star;
+        syncVisibility();
+        updateTelemetry();
+        if (state.mode === '2d') rebuildRays2D();
+        if (state.plotsOpen) renderValidationPlot();
+        if (!silent) showToast(`Preset loaded: ${p.name}`);
+      }
+
+      function setVizMode(idx) {
+        state.vizMode = idx;
+        document.querySelectorAll('[data-viz]').forEach(b => {
+          b.classList.toggle('active', parseInt(b.dataset.viz, 10) === idx);
+        });
+        syncVisibility();
+      }
+
+      function setPlotsOpen(open) {
+        state.plotsOpen = open;
+        plotsPanel.classList.toggle('hidden', !open);
+        cmdPlots.classList.toggle('active', open);
+        if (open) {
+          if (isNarrowMobile && !controlPanel.classList.contains('collapsed')) {
+            controlPanel.classList.add('collapsed');
+            btnControls.classList.remove('active');
+          }
+          renderValidationPlot();
+        }
+      }
+
+      function setEquationsOpen(open) {
+        eqModal.classList.toggle('hidden', !open);
+        cmdEquations.classList.toggle('active', open);
+        if (open) computeValidation();
+      }
+
+      function toggleZen(force) {
+        state.zen = typeof force === 'boolean' ? force : !state.zen;
+        document.body.classList.toggle('zen-mode', state.zen);
+      }
+
+      // Top bar bindings
+      tab3d.addEventListener('click', () => switchMode('3d'));
+      tab2d.addEventListener('click', () => switchMode('2d'));
+      $('btn-fallback-2d').addEventListener('click', () => switchMode('2d'));
+      selectPreset.addEventListener('change', (e) => applyPreset(e.target.value));
+      selectQuality.addEventListener('change', (e) => {
+        state.quality = e.target.value;
+        showToast(`Quality: ${state.quality.charAt(0).toUpperCase() + state.quality.slice(1)}`);
+      });
+
+      btnControls.addEventListener('click', () => {
+        const willOpen = controlPanel.classList.contains('collapsed');
+        controlPanel.classList.toggle('collapsed', !willOpen);
+        btnControls.classList.toggle('active', willOpen);
+        if (willOpen && isNarrowMobile) {
+          if (state.plotsOpen) setPlotsOpen(false);
+          if (state.tourOpen) setTourOpen(false);
+        }
+      });
+
+      // Metric & Kerr controls
+      btnMetricKerr.addEventListener('click', () => switchMetric('kerr'));
+      btnMetricWh.addEventListener('click', () => switchMetric('wormhole'));
+
+      sliderSpin.addEventListener('input', (e) => {
+        state.tween = null;
+        state.spin = parseFloat(e.target.value);
+        valSpin.textContent = state.spin.toFixed(3);
+        updateTelemetry();
+        if (state.plotsOpen && state.plotTab === 'veff') renderValidationPlot();
+      });
+
+      document.querySelectorAll('[data-viz]').forEach(btn => {
+        btn.addEventListener('click', () => setVizMode(parseInt(btn.dataset.viz, 10)));
+      });
+
+      toggleDisk.addEventListener('change', (e) => { state.showDisk = e.target.checked; });
+      toggleJets.addEventListener('change', (e) => { state.showJets = e.target.checked; });
+      toggleStar.addEventListener('change', (e) => { state.showStar = e.target.checked; });
+
+      function setGridBoth(val) {
+        state.showGrid = val;
+        toggleGridKerr.checked = val;
+        toggleGridWh.checked = val;
+      }
+      toggleGridKerr.addEventListener('change', (e) => setGridBoth(e.target.checked));
+      toggleGridWh.addEventListener('change', (e) => setGridBoth(e.target.checked));
+
+      // Wormhole controls
+      sliderB0.addEventListener('input', (e) => {
+        state.b0 = parseFloat(e.target.value);
+        valB0.textContent = `${state.b0.toFixed(2)} rₛ`;
+        updateTelemetry();
+        if (state.mode === '2d') rebuildRays2D();
+        if (state.plotsOpen) renderValidationPlot();
+      });
+
+      sliderFlare.addEventListener('input', (e) => {
+        state.flare = parseFloat(e.target.value);
+        valFlare.textContent = `${state.flare.toFixed(2)}×`;
+        updateTelemetry();
+        if (state.mode === '2d') rebuildRays2D();
+        if (state.plotsOpen) renderValidationPlot();
+      });
+
+      toggleStreams.addEventListener('change', (e) => { state.showStreams = e.target.checked; });
+      toggleUnivB.addEventListener('change', (e) => { state.showUnivB = e.target.checked; });
+
+      // Visual / HDR Bloom controls
+      toggleBloom.addEventListener('change', (e) => {
+        state.bloomEnabled = e.target.checked;
+        sliderBloom.disabled = !state.bloomEnabled;
+      });
+
+      sliderBloom.addEventListener('input', (e) => {
+        state.bloomIntensity = parseFloat(e.target.value);
+        valBloom.textContent = state.bloomIntensity.toFixed(2);
+      });
+
+      sliderExposure.addEventListener('input', (e) => {
+        state.exposure = parseFloat(e.target.value);
+        valExposure.textContent = `${state.exposure.toFixed(2)}×`;
+      });
+
+      // 2D RK4 controls
+      sliderRayCount.addEventListener('input', (e) => {
+        state.rayCount2D = parseInt(e.target.value, 10);
+        valRayCount.textContent = `${state.rayCount2D} rays`;
+        rebuildRays2D();
+      });
+
+      sliderImpact.addEventListener('input', (e) => {
+        state.probeImpact2D = parseFloat(e.target.value);
+        valImpact.textContent = `${state.probeImpact2D.toFixed(2)} rₛ`;
+        state.hoverActive = false;
+        state.probeRay = traceRay2D(-16.5, state.probeImpact2D, 1, 0);
+        updateProbeCard(state.probeRay, `Probe b = ${state.probeImpact2D.toFixed(2)} rₛ`);
+      });
+
+      toggleLauncher.addEventListener('change', (e) => {
+        state.launcherOn = e.target.checked;
+        showToast(state.launcherOn ? 'Click & drag on canvas to launch photons' : 'Hover probe mode active');
+      });
+
+      toggleNewtonian.addEventListener('change', (e) => {
+        state.showNewtonian = e.target.checked;
+        rebuildRays2D();
+      });
+
+      btn2dBeam.addEventListener('click', () => {
+        state.launcherOn = false;
+        toggleLauncher.checked = false;
+        rebuildRays2D();
+      });
+
+      btnCritical.addEventListener('click', () => {
+        const bCrit = state.metric === 'wormhole' ? (state.b0 + 0.015) : (CONST.B_CRIT_RS + 0.004);
+        const ray = traceRay2D(-16.5, bCrit, 1, 0);
+        ray.x0 = -16.5; ray.y0 = bCrit; ray.dx = 1; ray.dy = 0;
+        state.customRays.push(ray);
+        if (state.customRays.length > 26) state.customRays.shift();
+        updateProbeCard(ray, state.metric === 'wormhole' ? 'Throat-Grazing Ray' : 'Near-Critical Photon');
+        showToast(state.metric === 'wormhole' ? 'Fired throat-grazing photon' : 'Fired critical orbit (b ≈ 2.602 rₛ)');
+      });
+
+      btnClear2d.addEventListener('click', () => {
+        state.customRays = [];
+        showToast('Cleared custom photon rays');
+      });
+
+      // Bottom command pill
+      cmdPlay.addEventListener('click', () => {
+        state.playing = !state.playing;
+        cmdPlay.textContent = state.playing ? '⏸ Pause' : '▶ Play';
+      });
+
+      cmdPlunge.addEventListener('click', () => {
+        if (state.flight.active) exitFlight();
+        else startFlight();
+      });
+      btnPlungeRestart.addEventListener('click', () => startFlight());
+      btnPlungeExit.addEventListener('click', () => exitFlight());
+
+      cmdReset.addEventListener('click', () => {
+        if (state.flight.active) exitFlight();
+        state.tween = null;
+        state.targetAz = 0.25;
+        state.targetTilt = 11;
+        state.targetDist = 25.0;
+        state.autoOrbit = true;
+        if (state.mode === '2d') {
+          state.customRays = [];
+          rebuildRays2D();
+        }
+        showToast('Camera & view reset');
+      });
+
+      cmdSnapshot.addEventListener('click', captureSnapshot);
+      cmdPlots.addEventListener('click', () => setPlotsOpen(!state.plotsOpen));
+      btnClosePlots.addEventListener('click', () => setPlotsOpen(false));
+      tabPlotDeflect.addEventListener('click', () => {
+        state.plotTab = 'deflect';
+        tabPlotDeflect.classList.add('active');
+        tabPlotVeff.classList.remove('active');
+        renderValidationPlot();
+      });
+      tabPlotVeff.addEventListener('click', () => {
+        state.plotTab = 'veff';
+        tabPlotVeff.classList.add('active');
+        tabPlotDeflect.classList.remove('active');
+        renderValidationPlot();
+      });
+      btnExportCsv.addEventListener('click', exportValidationCsv);
+
+      cmdTour.addEventListener('click', () => setTourOpen(!state.tourOpen));
+      btnCloseTour.addEventListener('click', () => setTourOpen(false));
+      btnTourPrev.addEventListener('click', () => goToTourStep(state.tourStep - 1));
+      btnTourNext.addEventListener('click', () => goToTourStep(state.tourStep + 1));
+      document.querySelectorAll('.tour-dot').forEach(dot => {
+        dot.addEventListener('click', () => goToTourStep(parseInt(dot.dataset.step, 10)));
+      });
+
+      cmdEquations.addEventListener('click', () => setEquationsOpen(eqModal.classList.contains('hidden')));
+      btnCloseEq.addEventListener('click', () => setEquationsOpen(false));
+      eqModal.addEventListener('click', (e) => { if (e.target === eqModal) setEquationsOpen(false); });
+      tabEqPhysics.addEventListener('click', () => {
+        tabEqPhysics.classList.add('active'); tabEqMethods.classList.remove('active');
+        panelEqPhysics.classList.remove('hidden'); panelEqMethods.classList.add('hidden');
+      });
+      tabEqMethods.addEventListener('click', () => {
+        tabEqMethods.classList.add('active'); tabEqPhysics.classList.remove('active');
+        panelEqMethods.classList.remove('hidden'); panelEqPhysics.classList.add('hidden');
+        computeValidation();
+      });
+
+      cmdZen.addEventListener('click', () => toggleZen());
+      zenStrip.addEventListener('click', () => toggleZen(false));
+      zenStrip.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') toggleZen(false);
+      });
+
+      // Global Keyboard Shortcuts
+      window.addEventListener('keydown', (e) => {
+        const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+        if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+
+        if (e.key === ' ') {
+          e.preventDefault();
+          state.playing = !state.playing;
+          cmdPlay.textContent = state.playing ? '⏸ Pause' : '▶ Play';
+        } else if (e.key === 'h' || e.key === 'H') {
+          e.preventDefault();
+          toggleZen();
+        } else if (e.key === 'p' || e.key === 'P') {
+          e.preventDefault();
+          setPlotsOpen(!state.plotsOpen);
+        } else if (e.key === 't' || e.key === 'T') {
+          e.preventDefault();
+          setTourOpen(!state.tourOpen);
+        } else if (e.key === 'e' || e.key === 'E') {
+          e.preventDefault();
+          setEquationsOpen(eqModal.classList.contains('hidden'));
+        } else if (e.key === 'ArrowRight' && state.tourOpen) {
+          e.preventDefault();
+          goToTourStep(state.tourStep + 1);
+        } else if (e.key === 'ArrowLeft' && state.tourOpen) {
+          e.preventDefault();
+          goToTourStep(state.tourStep - 1);
+        } else if (e.key === 'Escape') {
+          if (!eqModal.classList.contains('hidden')) setEquationsOpen(false);
+          else if (state.zen) toggleZen(false);
+          else if (state.tourOpen) setTourOpen(false);
+          else if (state.plotsOpen) setPlotsOpen(false);
+        }
+      });
+
+      window.addEventListener('resize', () => {
+        if (state.plotsOpen) renderValidationPlot();
+      });
+
+      /* =======================================================================
+         12. MAIN ANIMATION LOOP & WINDOW ONLOAD INITIALIZATION
+         ======================================================================= */
+      let lastTs = 0, fpsFrames = 0, fpsAccum = 0;
+
+      function animate(ts) {
+        requestAnimationFrame(animate);
+        if (!lastTs) lastTs = ts;
+        const dt = Math.min(0.05, (ts - lastTs) / 1000);
+        lastTs = ts;
+
+        if (state.playing) state.time += dt;
+        stepTween(dt);
+
+        fpsFrames++;
+        fpsAccum += dt;
+        if (fpsAccum >= 0.5) {
+          fpsText.textContent = `${Math.round(fpsFrames / fpsAccum)} FPS`;
+          fpsFrames = 0;
+          fpsAccum = 0;
+        }
+
+        if (state.mode === '3d') render3D(dt);
+        else render2D();
+      }
+
+      window.addEventListener('load', () => {
+        selectQuality.value = state.quality;
+        if (isNarrowMobile) {
+          controlPanel.classList.add('collapsed');
+          btnControls.classList.remove('active');
+        }
+        initWebGL();
+        syncVisibility();
+        updateTelemetry();
+        rebuildRays2D();
+        requestAnimationFrame(animate);
+      });
+    })();
+  </script>
+</body>
+</html>
